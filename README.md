@@ -26,13 +26,15 @@ Preflight check: Copilot Chat must reply to `Hello`.
 
 | Path | Contents |
 |---|---|
+| `index.html` | Static landing page with inline styles |
+| `assets/` | Static image assets used by the page |
 | `docs/` | Project documentation, including the [API contract](docs/api-contract.md) |
 | `.agents/skills/` | Agent skills |
 | `AGENTS.md` | Instructions for AI agents working in this repository |
 
 ## Deployment
 
-The application is built as a static site and deployed to GitHub Pages.
+The [GitHub Pages deployment workflow](.github/workflows/deploy-pages.yml) publishes `index.html` and `assets/` when changes are pushed to `main`. It can also be started manually from the repository's Actions tab.
 
 ## How we work
 
