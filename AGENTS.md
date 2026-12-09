@@ -1,4 +1,87 @@
+# Agent Guide
+
+## Project and current state
+
+- Planning Poker is a web application for agile estimation: participants join a room, vote privately, reveal votes, and agree on an estimate.
+- This repository owns the static frontend. The backend is already implemented and maintained separately; integrate with it using the API contract rather than building a new backend.
+- The repository currently contains project documentation, backlog configuration, and agent skills. There is no application HTML, package manifest, automated test suite, or deployment workflow yet. Do not describe planned functionality as implemented.
+- GitHub Pages is the documented deployment target.
+
+## Sources of truth
+
+- Read [README.md](README.md) for the project overview and development constraints.
+- Use the project backlog's Epics, Stories, and acceptance criteria for feature scope, UI, and behaviour. Do not infer approved scope from examples in templates or the API contract.
+- Read [docs/api-contract.md](docs/api-contract.md) before implementing or changing backend integration. It defines the supported protocol; do not invent messages or backend capabilities.
+- If requirements conflict with the architecture or API contract, surface the conflict before implementing an unsupported workaround.
+
 ## Architecture
 
 - Build the entire application as a single HTML file containing all HTML, CSS, and JavaScript.
 - Do not use frameworks (such as React), build systems, bundlers, or preprocessors — use plain HTML, CSS, and vanilla JavaScript only.
+- Keep application styles and scripts inline in that HTML file; do not split the application into separate CSS or JavaScript files.
+- Keep the frontend compatible with static GitHub Pages hosting. Do not assume server-side routing or SPA rewrites are available.
+- Do not add a backend, database, authentication service, or persistence layer to this repository to compensate for unsupported API features.
+
+## Visual style
+
+- Style the frontend with a pirate theme, consistent with the PromptPirates identity.
+- Use nautical colours, parchment-inspired surfaces, and restrained pirate motifs while keeping text readable, controls clear, and contrast accessible.
+- Keep pirate styling presentation-only; it must not change backlog-defined behaviour or obscure voting and room controls.
+
+## Repository map
+
+| Path | Purpose |
+|---|---|
+| [README.md](README.md) | Project overview, setup, architecture, and deployment target |
+| [docs/api-contract.md](docs/api-contract.md) | WebSocket protocol, validation, errors, and backend lifecycle |
+| [.backlog/config.json](.backlog/config.json) | Project name, GitHub organisation, and shared project number |
+| [.agents/skills/](.agents/skills/) | Local agent workflows and their reference documents |
+| [transcripts/in/](transcripts/in/) | Incoming transcripts |
+| [transcripts/out/](transcripts/out/) | Generated discussion summaries |
+| [transcripts/archive/](transcripts/archive/) | Successfully processed originals |
+
+## Backend integration rules
+
+The following are key invariants, not a replacement for the full [API contract](docs/api-contract.md).
+
+- Connect to `wss://planning-poker-backend-ymq7.onrender.com/ws` with encoded `room` and `name` query parameters, plus optional `deck`.
+- Validate inputs against the contract: room IDs follow its lowercase alphanumeric/dash format and length bounds; trimmed names are 1-32 characters; optional deck identifiers are at most 32 characters after trimming.
+- The first connection creates the room and becomes host. Only that connection can set the room's deck; an absent deck is omitted from server state, not defaulted by the backend.
+- Handle `welcome`, `state`, and `error`. Store the `userId` from `welcome`; each `state` is a complete snapshot and must replace, not merge with, previous room state.
+- Determine the current host by comparing the assigned user ID with `state.hostId`. Host ownership can change when someone disconnects.
+- Send only the supported actions: `vote` with a string `value`, `reveal`, and `reset`. Vote values must be 1-64 characters after trimming; numeric JSON values are invalid.
+- Votes remain private until reveal: `votes` is `null` beforehand, while `users[].hasVoted` indicates participation. Do not expose local vote values to other participants before reveal.
+- Re-voting is allowed before reveal; voting is locked after reveal until reset. Reveal and reset are host-only. Surface server errors rather than assuming a UI action succeeded.
+- There is no `leave` action: close the WebSocket to leave.
+- Backend room state is in memory only. Reconnecting creates a fresh user identity with no retained vote or guaranteed host role; never imply session restoration.
+- Follow the contract's reconnect guidance, including a short delay after `1001 "server_shutdown"`, while treating every successful connection as a new session.
+- Use user IDs, not display names, as participant identity; duplicate display names are allowed.
+- Render participant names, vote values, and server messages as text rather than interpolating them into HTML.
+- The HTTP `/health` endpoint has no CORS headers. Do not depend on cross-origin browser fetches to it as a frontend readiness check.
+
+## Backlog and agent workflows
+
+- Read the relevant skill and references before performing its workflow:
+  - [backlog-assistant](.agents/skills/backlog-assistant/SKILL.md): create, refine, break down, or fetch Epics and Stories.
+  - [process-transcripts](.agents/skills/process-transcripts/SKILL.md): summarise incoming transcripts, then archive successfully processed originals.
+  - [grilling](.agents/skills/grilling/SKILL.md): stress-test a plan or decision through an interview.
+- Use [.backlog/config.json](.backlog/config.json) for GitHub project context rather than copying example values from skill documentation. Resolve the repository from its configured override or Git remote.
+- GitHub Issues are the source of truth for tickets. Local ticket Markdown belongs under `.backlog/` and must not be committed.
+- Backlog work creates or edits tickets, not application code. Use native GitHub issue numbers, Epic/Story types, and native sub-issue links as described by the skill.
+- Use the `gh` CLI for GitHub operations. Complete the backlog skill's review and explicit `approve` gate before any GitHub write; do not publish tickets or project changes merely because local files were prepared.
+- Treat discussion summaries as context, not automatically approved backlog scope. Do not invent requirements or turn unresolved questions into settled decisions.
+
+## Working and validation
+
+- Keep changes focused on the requested story or task and preserve existing behaviour.
+- Update directly affected documentation when changing architecture, setup, or integration assumptions. Do not silently rewrite the separately maintained backend contract to fit frontend code.
+- No install, build, lint, or test commands are currently defined. Do not claim to have run them or introduce a package toolchain just to validate this plain-HTML application.
+- For documentation-only changes, check consistency with existing documentation and that relative links resolve.
+- Once application code exists, validate the affected acceptance criteria in a modern browser. For room interactions, use separate browser tabs or windows to verify host and participant behaviour against the live backend.
+- As applicable to the change, check private voting, re-voting, reveal/reset permissions, host departure, reconnect identity changes, invalid inputs, and visible connection/server errors. State explicitly which checks were performed and which could not be verified.
+
+## Local data and version control
+
+- Preserve the ignore rules in [.gitignore](.gitignore): local backlog files and transcript inputs, summaries, and archives are intentionally untracked.
+- Keep `.backlog/config.json` and the transcript directories' `.gitkeep` files tracked.
+- Do not commit raw transcripts, generated summaries, local ticket copies, credentials, or temporary extraction files.
