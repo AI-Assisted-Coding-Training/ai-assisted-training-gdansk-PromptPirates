@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a36">
+  <meta name="description" content="Planning Poker by PromptPirates: bring your crew together to estimate work.">
+  <title>Planning Poker | PromptPirates</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #102a36;
+      --ink-soft: #33505a;
+      --sea: #1c5961;
+      --foam: #e4eee8;
+      --paper: #f5efdf;
+      --paper-light: #fcf8ed;
+      --gold: #d7a64b;
+      --line: rgba(16, 42, 54, .16);
+      font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 82% 10%, rgba(215, 166, 75, .12), transparent 34rem),
+        var(--paper);
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .page-shell {
+      display: flex;
+      min-height: 100vh;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .topbar,
+    .footer {
+      width: min(100% - 3rem, 1200px);
+      margin-inline: auto;
+    }
+
+    .topbar {
+      display: flex;
+      min-height: 88px;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: .75rem;
+      color: var(--ink);
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: .01em;
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid rgba(215, 166, 75, .6);
+      border-radius: 50%;
+      color: var(--paper-light);
+      background: var(--ink);
+      font-family: Georgia, serif;
+      font-size: .82rem;
+      letter-spacing: -.08em;
+    }
+
+    .topbar-note {
+      color: var(--ink-soft);
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    main {
+      display: grid;
+      width: min(100% - 3rem, 1200px);
+      flex: 1;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, .82fr);
+      align-items: center;
+      gap: clamp(2.5rem, 8vw, 7rem);
+      margin: 0 auto;
+      padding-block: clamp(3rem, 8vh, 6.5rem);
+    }
+
+    .hero-copy {
+      position: relative;
+      z-index: 1;
+      max-width: 610px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .6rem;
+      margin: 0 0 1.5rem;
+      color: var(--sea);
+      font-size: .77rem;
+      font-weight: 800;
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      width: 28px;
+      height: 2px;
+      background: var(--gold);
+      content: "";
+    }
+
+    h1 {
+      max-width: 11ch;
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(3.2rem, 7vw, 6.5rem);
+      font-weight: 500;
+      letter-spacing: -.065em;
+      line-height: .98;
+    }
+
+    .intro {
+      max-width: 39rem;
+      margin: 1.7rem 0 0;
+      color: var(--ink-soft);
+      font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+      line-height: 1.7;
+    }
+
+    .launch-note {
+      display: inline-flex;
+      align-items: center;
+      gap: .65rem;
+      margin-top: 2rem;
+      padding: .8rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink);
+      background: rgba(252, 248, 237, .65);
+      font-size: .88rem;
+      font-weight: 700;
+    }
+
+    .launch-dot {
+      width: .55rem;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 0 4px rgba(215, 166, 75, .18);
+    }
+
+    .artwork {
+      position: relative;
+      width: min(100%, 440px);
+      justify-self: end;
+      margin: 0;
+      padding: 14px;
+      border: 1px solid rgba(215, 166, 75, .55);
+      background: var(--paper-light);
+      box-shadow: 0 24px 70px rgba(16, 42, 54, .16);
+      transform: rotate(2deg);
+    }
+
+    .artwork::before {
+      position: absolute;
+      z-index: -1;
+      inset: 18px -18px -18px 18px;
+      border: 1px solid rgba(28, 89, 97, .35);
+      content: "";
+    }
+
+    .artwork img {
+      display: block;
+      width: 100%;
+      max-height: min(65vh, 650px);
+      aspect-ratio: 4 / 5;
+      object-fit: cover;
+      object-position: center 34%;
+      background: var(--foam);
+    }
+
+    .artwork figcaption {
+      padding: .85rem .2rem .1rem;
+      color: var(--ink-soft);
+      font-size: .72rem;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    .artwork figcaption a {
+      text-underline-offset: .15em;
+    }
+
+    .footer {
+      display: flex;
+      min-height: 68px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      border-top: 1px solid var(--line);
+      color: var(--ink-soft);
+      font-size: .8rem;
+    }
+
+    .footer p {
+      margin: 0;
+    }
+
+    @media (max-width: 760px) {
+      .topbar,
+      .footer {
+        width: min(100% - 2rem, 560px);
+      }
+
+      .topbar {
+        min-height: 72px;
+      }
+
+      .topbar-note {
+        font-size: .66rem;
+        letter-spacing: .1em;
+      }
+
+      main {
+        width: min(100% - 2rem, 560px);
+        grid-template-columns: 1fr;
+        gap: 3rem;
+        padding-block: 4rem 4.5rem;
+      }
+
+      h1 {
+        max-width: 12ch;
+        font-size: clamp(3.25rem, 13vw, 5rem);
+      }
+
+      .artwork {
+        width: min(82%, 390px);
+        justify-self: center;
+      }
+
+      .artwork img {
+        max-height: 62vh;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .topbar-note {
+        max-width: 8rem;
+        text-align: right;
+      }
+
+      .footer {
+        align-items: flex-start;
+        flex-direction: column;
+        justify-content: center;
+        padding-block: 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="PromptPirates Planning Poker home">
+        <span class="brand-mark" aria-hidden="true">PP</span>
+        <span>PromptPirates</span>
+      </a>
+      <span class="topbar-note">Planning Poker</span>
+    </header>
+
+    <main id="top">
+      <section class="hero-copy" aria-labelledby="hero-title">
+        <p class="eyebrow">A better voyage to an estimate</p>
+        <h1 id="hero-title">Good estimates. No mutiny.</h1>
+        <p class="intro">Bring your crew together to size up the work ahead. Vote privately, reveal together, and find your way forward as a team.</p>
+        <p class="launch-note"><span class="launch-dot" aria-hidden="true"></span>Our landing page is taking shape</p>
+      </section>
+
+      <figure class="artwork">
+        <img src="assets/pirate-captain.jpg" alt="Howard Pyle's illustration of a pirate captain in a red coat, holding a flintlock on a ship's deck" width="1800" height="2816">
+        <figcaption>
+          <a href="https://commons.wikimedia.org/wiki/File:Pyle_pirate_handsome.jpg" target="_blank" rel="noreferrer">Pirate illustration by Howard Pyle</a>, public domain.
+        </figcaption>
+      </figure>
+    </main>
+
+    <footer class="footer">
+      <p>Planning Poker by PromptPirates</p>
+      <p>More details coming soon.</p>
+    </footer>
+  </div>
+</body>
+</html>

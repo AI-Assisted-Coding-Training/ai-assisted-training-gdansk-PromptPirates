@@ -4,7 +4,7 @@
 
 - Planning Poker is a web application for agile estimation: participants join a room, vote privately, reveal votes, and agree on an estimate.
 - This repository owns the static frontend. The backend is already implemented and maintained separately; integrate with it using the API contract rather than building a new backend.
-- The repository currently contains project documentation, backlog configuration, and agent skills. There is no application HTML, package manifest, automated test suite, or deployment workflow yet. Do not describe planned functionality as implemented.
+- The repository contains a static landing page, project documentation, backlog configuration, and agent skills. There is no package manifest or automated test suite, and the room-voting application is not implemented. Do not describe planned functionality as implemented.
 - GitHub Pages is the documented deployment target.
 
 ## Sources of truth
@@ -32,6 +32,9 @@
 
 | Path | Purpose |
 |---|---|
+| [index.html](index.html) | Static landing page |
+| [assets/](assets/) | Static image assets used by the page |
+| [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml) | GitHub Pages deployment workflow |
 | [README.md](README.md) | Project overview, setup, architecture, and deployment target |
 | [docs/api-contract.md](docs/api-contract.md) | WebSocket protocol, validation, errors, and backend lifecycle |
 | [.backlog/config.json](.backlog/config.json) | Project name, GitHub organisation, and shared project number |
