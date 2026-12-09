@@ -3,7 +3,7 @@
 ## Project and current state
 
 - Planning Poker is a web application for agile estimation: participants join a room, vote privately, reveal votes, and agree on an estimate.
-- This repository owns the static frontend. The backend is already implemented and maintained separately; integrate with it using the API contract rather than building a new backend.
+- This repository owns the static frontend. The backend is an existing service whose source is not in this repository; the team owns it and changes it when a backlog feature needs new capabilities. Integrate with it through the API contract.
 - The repository contains a static landing page, project documentation, backlog configuration, and agent skills. There is no package manifest or automated test suite, and the room-voting application is not implemented. Do not describe planned functionality as implemented.
 - GitHub Pages is the documented deployment target.
 
@@ -11,7 +11,7 @@
 
 - Read [README.md](README.md) for the project overview and development constraints.
 - Use the project backlog's Epics, Stories, and acceptance criteria for feature scope, UI, and behaviour. Do not infer approved scope from examples in templates or the API contract.
-- Read [docs/api-contract.md](docs/api-contract.md) before implementing or changing backend integration. It defines the supported protocol; do not invent messages or backend capabilities.
+- Read [docs/api-contract.md](docs/api-contract.md) before implementing or changing backend integration. It defines the supported protocol; do not use messages or capabilities it does not document. When a feature needs a backend change, define the change and update the contract first, then build the frontend against it.
 - If requirements conflict with the architecture or API contract, surface the conflict before implementing an unsupported workaround.
 
 ## Architecture
@@ -20,7 +20,7 @@
 - Do not use frameworks (such as React), build systems, bundlers, or preprocessors — use plain HTML, CSS, and vanilla JavaScript only.
 - Keep application styles and scripts inline in that HTML file; do not split the application into separate CSS or JavaScript files.
 - Keep the frontend compatible with static GitHub Pages hosting. Do not assume server-side routing or SPA rewrites are available.
-- Do not add a backend, database, authentication service, or persistence layer to this repository to compensate for unsupported API features.
+- Do not add a backend, database, authentication service, or persistence layer to this repository. Features that need new backend capabilities are delivered as changes to the existing backend and its contract, not as workarounds in the frontend.
 
 ## Visual style
 
@@ -80,7 +80,7 @@ The following are key invariants, not a replacement for the full [API contract](
 - Keep changes focused on the requested story or task and preserve existing behaviour.
 - After an implementing agent finishes development, hand the original requirements, changed paths or commit range, and validation results to a separate reviewing agent using the [code-review skill](.agents/skills/code-review/SKILL.md). If a separate agent is unavailable, state that limitation and perform a clearly labelled self-review rather than claiming independent review.
 - Return review findings to the implementing agent for correction, then have the reviewer verify the fixes. Do not describe the work as review-approved while findings or required validation remain unresolved.
-- Update directly affected documentation when changing architecture, setup, or integration assumptions. Do not silently rewrite the separately maintained backend contract to fit frontend code.
+- Update directly affected documentation when changing architecture, setup, or integration assumptions. Change the backend contract only together with an agreed backend change, never silently to fit frontend code.
 - No install, build, lint, or test commands are currently defined. Do not claim to have run them or introduce a package toolchain just to validate this plain-HTML application.
 - For documentation-only changes, check consistency with existing documentation and that relative links resolve.
 - Once application code exists, validate the affected acceptance criteria in a modern browser. For room interactions, use separate browser tabs or windows to verify host and participant behaviour against the live backend.
