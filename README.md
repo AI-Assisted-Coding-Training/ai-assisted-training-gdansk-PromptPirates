@@ -5,7 +5,7 @@ A web application for agile estimation. Team members join a shared room, vote pr
 ## Overview
 
 - **Frontend** — this repository. A static web application, deployed to GitHub Pages.
-- **Backend** — an existing service, maintained separately. The frontend talks to it over WebSocket as described in the [API contract](docs/api-contract.md).
+- **Backend** — an existing service whose source lives outside this repository. The team changes it when a backlog feature needs new capabilities. The frontend talks to it over WebSocket as described in the [API contract](docs/api-contract.md), which is updated together with every backend change.
 - **Scope** — features, UI and behaviour are defined in the project backlog. Epics, stories and acceptance criteria are the source of truth for what the application does.
 
 ## Prerequisites
