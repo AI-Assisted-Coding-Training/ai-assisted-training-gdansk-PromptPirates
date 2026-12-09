@@ -65,6 +65,7 @@ The following are key invariants, not a replacement for the full [API contract](
   - [backlog-assistant](.agents/skills/backlog-assistant/SKILL.md): create, refine, break down, or fetch Epics and Stories.
   - [process-transcripts](.agents/skills/process-transcripts/SKILL.md): summarise incoming transcripts, then archive successfully processed originals.
   - [grilling](.agents/skills/grilling/SKILL.md): stress-test a plan or decision through an interview.
+  - [code-review](.agents/skills/code-review/SKILL.md): independently review completed development before handoff or merge.
 - Use [.backlog/config.json](.backlog/config.json) for GitHub project context rather than copying example values from skill documentation. Resolve the repository from its configured override or Git remote.
 - GitHub Issues are the source of truth for tickets. Local ticket Markdown belongs under `.backlog/` and must not be committed.
 - Backlog work creates or edits tickets, not application code. Use native GitHub issue numbers, Epic/Story types, and native sub-issue links as described by the skill.
@@ -74,6 +75,8 @@ The following are key invariants, not a replacement for the full [API contract](
 ## Working and validation
 
 - Keep changes focused on the requested story or task and preserve existing behaviour.
+- After an implementing agent finishes development, hand the original requirements, changed paths or commit range, and validation results to a separate reviewing agent using the [code-review skill](.agents/skills/code-review/SKILL.md). If a separate agent is unavailable, state that limitation and perform a clearly labelled self-review rather than claiming independent review.
+- Return review findings to the implementing agent for correction, then have the reviewer verify the fixes. Do not describe the work as review-approved while findings or required validation remain unresolved.
 - Update directly affected documentation when changing architecture, setup, or integration assumptions. Do not silently rewrite the separately maintained backend contract to fit frontend code.
 - No install, build, lint, or test commands are currently defined. Do not claim to have run them or introduce a package toolchain just to validate this plain-HTML application.
 - For documentation-only changes, check consistency with existing documentation and that relative links resolve.
