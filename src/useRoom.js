@@ -1,5 +1,6 @@
 import { ref, shallowRef, computed } from "vue";
 import { VOTING_CARDS } from "./fibonacciDeck.js";
+import { createPirateName, pirateAvatarFor } from "./pirateIdentity.js";
 
 export const VOTE_CONFIRMATION_TIMEOUT_MS = 10000;
 
@@ -7,7 +8,6 @@ export function useRoom() {
   const backendUrl = "wss://planning-poker-backend-ymq7.onrender.com/ws";
   const roomPattern = /^[a-z0-9]{4,32}(-[a-z0-9]{4,32})*$/;
   const roomId = ref("");
-  const displayName = ref("Crew member");
   const roomLink = ref("");
   const userId = ref(null);
   const roomState = shallowRef(null);
@@ -57,6 +57,7 @@ export function useRoom() {
         ? [{
             participantId: participant.id,
             participantName: participant.name,
+            participantAvatar: pirateAvatarFor(participant.id),
             value: state.votes[participant.id],
             index
           }]
@@ -97,16 +98,6 @@ export function useRoom() {
     connectionStatus.value = "disconnected";
   }
 
-  function normalizedName() {
-    const name = displayName.value.trim();
-    if (name.length < 1 || name.length > 32) {
-      error.value = "Enter a display name of 1 to 32 characters, excluding surrounding spaces.";
-      return null;
-    }
-    displayName.value = name;
-    return name;
-  }
-
   function connectionFailed(hadSession) {
     const voteWasPending = pendingCard.value !== null;
     clearTimeout(connectionTimer);
@@ -130,7 +121,8 @@ export function useRoom() {
         : "The connection to the room could not be made. The room may be full, or the network or server may be unavailable. Try rejoining.";
   }
 
-  function connect(name, preserveError = false) {
+  function connect(preserveError = false) {
+    const name = createPirateName();
     clearSession();
     if (!preserveError) error.value = "";
     connectionStatus.value = "connecting";
@@ -210,12 +202,12 @@ export function useRoom() {
         error.value = voteWasPending
           ? "Your vote could not be recorded because the server is restarting. Rejoining shortly as a new participant; your previous session will not be restored."
           : "The server is restarting. Rejoining shortly as a new participant; your previous session will not be restored.";
-        reconnectTimer = setTimeout(() => connect(name, voteWasPending), 3000);
+        reconnectTimer = setTimeout(() => connect(voteWasPending), 3000);
       }
     });
   }
 
-  function openAddress(name = "Crew member") {
+  function openAddress() {
     clearSession();
     error.value = "";
     roomId.value = "";
@@ -230,25 +222,21 @@ export function useRoom() {
     roomId.value = references[0];
     url.hash = "";
     roomLink.value = url.href;
-    displayName.value = name;
-    connect(name);
+    connect();
   }
 
   function createRoom() {
-    const name = normalizedName();
-    if (!name) return;
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     const reference = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     const url = new URL(location.href);
     url.searchParams.set("room", reference);
     url.hash = "";
     history.pushState(null, "", url);
-    openAddress(name);
+    openAddress();
   }
 
   function rejoinRoom() {
-    const name = normalizedName();
-    if (name) connect(name);
+    connect();
   }
 
   function vote(value) {
@@ -340,7 +328,7 @@ export function useRoom() {
   openAddress();
 
   return {
-    roomId, displayName, roomLink, userId, roomState, connectionStatus,
+    roomId, roomLink, userId, roomState, connectionStatus,
     error, copyStatus, participants, currentParticipant, canVote,
     canReveal, canClearVotes, revealedVotes, selectedCard, pendingCard, statusText,
     createRoom, rejoinRoom, revealVotes, clearVotes, leaveRoom, copyLink, vote, dispose
