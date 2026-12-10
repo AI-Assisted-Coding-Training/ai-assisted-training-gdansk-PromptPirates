@@ -1,5 +1,6 @@
 # dependencies
 node_modules/
+dist/
 
 # local backlog files (keep config tracked)
 .backlog/**

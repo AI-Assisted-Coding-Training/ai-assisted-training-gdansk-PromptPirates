@@ -4,7 +4,7 @@
 
 - Planning Poker is a web application for agile estimation: participants join a room, vote privately, reveal votes, and agree on an estimate.
 - This repository owns the static frontend. The backend is an existing service whose source is not in this repository; the team owns it and changes it when a backlog feature needs new capabilities. Integrate with it through the API contract.
-- The repository contains a static landing page, project documentation, backlog configuration, and agent skills. There is no package manifest or automated test suite, and the room-voting application is not implemented. Do not describe planned functionality as implemented.
+- The repository contains a Vue + Vite landing page and shared-room entry with a live roster, project documentation, backlog configuration, and agent skills. Voting and the other Epic features are not implemented. Do not describe planned functionality as implemented.
 - GitHub Pages is the documented deployment target.
 
 ## Sources of truth
@@ -16,10 +16,11 @@
 
 ## Architecture
 
-- Build the frontend with a lightweight client-side UI library such as Vue or React, or another of similar weight. The library is not chosen yet: choose it when the first story is built, and record the choice and how it is loaded here.
+- Build the frontend with Vue single-file components and Vite. Application bootstrap is in `src/main.js`, templates and styles in `src/App.vue`, and room logic in `src/useRoom.js`. Use npm and the committed lockfile for dependencies; do not add a CDN or vendored Vue runtime.
 - Render on the client only. Do not use server-side rendering, or frameworks that need a server to render pages, because the site is hosted as static files on GitHub Pages.
-- Keep the application deployable to GitHub Pages as static files. The [deploy workflow](.github/workflows/deploy-pages.yml) currently publishes only `index.html` and `assets/`, so update it in the same change if the application adds files or a build step.
-- Keep the setup small and maintainable. Add tooling only when the chosen library needs it, and do not add a build step that the application does not need.
+- Keep the application deployable to GitHub Pages as static files. The [deploy workflow](.github/workflows/deploy-pages.yml) installs dependencies, runs tests, builds with Vite, and publishes `dist/`. Keep it consistent with any setup or build changes.
+- Keep the setup small and maintainable. Use the existing Vite toolchain rather than introducing additional build systems.
+- Keep Vite's relative asset base (`"./"`) so builds work at the site root and at GitHub Pages repository subpaths.
 - Keep the frontend compatible with static GitHub Pages hosting. Do not assume server-side routing or SPA rewrites are available.
 - Do not add a backend, database, authentication service, or persistence layer to this repository. Features that need new backend capabilities are delivered as changes to the existing backend and its contract, not as workarounds in the frontend.
 
@@ -33,8 +34,11 @@
 
 | Path | Purpose |
 |---|---|
-| [index.html](index.html) | Static landing page |
-| [assets/](assets/) | Static image assets used by the page |
+| [index.html](index.html) | Vite HTML entry point |
+| [src/](src/) | Vue application, room logic, and image assets |
+| [package.json](package.json) | Dependencies and development commands |
+| [vite.config.js](vite.config.js) | Vue plugin and local/build configuration |
+| [tests/](tests/) | Focused Node.js room lifecycle tests with simulated sockets |
 | [.github/workflows/deploy-pages.yml](.github/workflows/deploy-pages.yml) | GitHub Pages deployment workflow |
 | [README.md](README.md) | Project overview, setup, architecture, and deployment target |
 | [docs/api-contract.md](docs/api-contract.md) | WebSocket protocol, validation, errors, and backend lifecycle |
@@ -66,6 +70,7 @@ The following are key invariants, not a replacement for the full [API contract](
 ## Backlog and agent workflows
 
 - Read the relevant skill and references before performing its workflow:
+  - [implement-ticket](.agents/skills/implement-ticket/SKILL.md): implement or reimplement a Story after checking current requirements, architecture decisions, branch setup, validation, and independent review.
   - [backlog-assistant](.agents/skills/backlog-assistant/SKILL.md): create, refine, break down, or fetch Epics and Stories.
   - [process-transcripts](.agents/skills/process-transcripts/SKILL.md): summarise incoming transcripts, then archive successfully processed originals.
   - [grilling](.agents/skills/grilling/SKILL.md): stress-test a plan or decision through an interview.
@@ -82,7 +87,7 @@ The following are key invariants, not a replacement for the full [API contract](
 - After an implementing agent finishes development, hand the original requirements, changed paths or commit range, and validation results to a separate reviewing agent using the [code-review skill](.agents/skills/code-review/SKILL.md). If a separate agent is unavailable, state that limitation and perform a clearly labelled self-review rather than claiming independent review.
 - Return review findings to the implementing agent for correction, then have the reviewer verify the fixes. Do not describe the work as review-approved while findings or required validation remain unresolved.
 - Update directly affected documentation when changing architecture, setup, or integration assumptions. Change the backend contract only together with an agreed backend change, never silently to fit frontend code.
-- No install, build, lint, or test commands are currently defined. Do not claim to have run them or introduce a package toolchain just to validate this application.
+- Use Node 22 (`.nvmrc`), `npm ci` to install dependencies, `npm run dev` for local development, `npm test` for focused room lifecycle tests, and `npm run build` to validate templates and deployment output. `npm run preview` serves the production build. No lint command is defined. Simulated socket tests do not replace live-browser checks.
 - For documentation-only changes, check consistency with existing documentation and that relative links resolve.
 - Once application code exists, validate the affected acceptance criteria in a modern browser. For room interactions, use separate browser tabs or windows to verify host and participant behaviour against the live backend.
 - As applicable to the change, check private voting, re-voting, reveal/reset permissions, host departure, reconnect identity changes, invalid inputs, and visible connection/server errors. State explicitly which checks were performed and which could not be verified.
@@ -91,4 +96,5 @@ The following are key invariants, not a replacement for the full [API contract](
 
 - Preserve the ignore rules in [.gitignore](.gitignore): local backlog files and transcript inputs, summaries, and archives are intentionally untracked.
 - Keep `.backlog/config.json` and the transcript directories' `.gitkeep` files tracked.
+- Keep `package-lock.json` tracked; do not commit `node_modules/` or `dist/`.
 - Do not commit raw transcripts, generated summaries, local ticket copies, credentials, or temporary extraction files.
