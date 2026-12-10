@@ -128,6 +128,53 @@ Host-only. Clears all votes, sets `revealed: false`, and broadcasts `state` (alw
 
 There is **no** `leave` message — closing the WebSocket is the only way to leave. The server's `onClose` handler removes the user from the room, discards their vote, and (if the disconnecting user was host) promotes the remaining user with the smallest `seq` to host, then broadcasts `state`. If the room becomes empty it is discarded immediately.
 
+## Proposed extension: agreed values (Story #11) — not yet deployed
+
+> **Status: proposed.** The live backend does not implement anything in this section yet. Until it does, `state` has no `items` or `agreedValue` fields and an `agree` message is rejected with `Unknown message type`. Frontends must detect support from `state` (see below) and must not offer agreed-value controls otherwise. Remove this notice when the backend change ships.
+
+The room keeps an ordered record of the value the team agreed for each item. Items have no names; they are identified only by their position (first, second, third, …).
+
+### `state` additions
+
+```json
+{
+  "type": "state",
+  "hostId": "user-abc123",
+  "revealed": true,
+  "users": [ ... ],
+  "votes": { "user-abc123": "5", "user-def456": "8" },
+  "items": ["8", "3"],
+  "agreedValue": "5"
+}
+```
+
+- `items` — always present once deployed. An array of strings: the agreed value of each finished item, in order. The current item's number is `items.length + 1`. Kept for as long as the room exists, including after the host leaves; discarded with the room.
+- `agreedValue` — the value agreed for the current item, or `null` if none has been chosen yet. Always `null` while `revealed` is `false`.
+- Support detection: the extension is available when `Array.isArray(state.items)`.
+
+### `agree` (client → server)
+
+```json
+{ "type": "agree", "value": "5" }
+```
+
+Host-only. Sets `agreedValue` for the current item and broadcasts `state`. Allowed only while `revealed === true`; sending it again before the next round replaces the value. `value` follows the same rules as `vote`: a string of 1–64 chars after trim, returned verbatim. The value does not have to match any cast vote.
+
+### `reset` with an agreed value
+
+`reset` keeps its existing meaning and errors. In addition:
+
+- If `agreedValue` is not `null`, it is appended to `items`, `agreedValue` becomes `null`, and the next round is a new item.
+- If `agreedValue` is `null`, the next round is the same item again (Story #10's "clear votes and vote again").
+
+### Additional errors
+
+| Trigger | Message |
+|---|---|
+| `agree` by non-host | `Only the host can set the agreed value` |
+| `agree` while `revealed === false` | `Reveal the votes before agreeing a value` |
+| `agree` without a string `value`, or outside the length bounds | `Invalid agree message` |
+
 ## Host behavior
 
 - The host is whoever first connects to a given room.

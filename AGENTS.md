@@ -4,7 +4,7 @@
 
 - Planning Poker is a web application for agile estimation: participants join a room, vote privately, reveal votes, and agree on an estimate.
 - This repository owns the static frontend. The backend is an existing service whose source is not in this repository; the team owns it and changes it when a backlog feature needs new capabilities. Integrate with it through the API contract.
-- The repository contains a Vue + Vite landing page and shared-room entry with a live roster, Fibonacci and special-card voting, vote changes before the reveal, and host-only reveal and clear, plus project documentation, backlog configuration, and agent skills. Moving on to the next item and the other Epic features are not implemented. Do not describe planned functionality as implemented.
+- The repository contains a Vue + Vite landing page and shared-room entry with a live roster, Fibonacci and special-card voting, vote changes before the reveal, and host-only reveal and clear, plus project documentation, backlog configuration, and agent skills. Agreed values per item (Story #11) are built against a proposed, not-yet-deployed API contract extension and stay hidden against the live backend. The other Epic features are not implemented. Do not describe planned functionality as implemented.
 - GitHub Pages is the documented deployment target.
 
 ## Sources of truth
@@ -57,7 +57,7 @@ The following are key invariants, not a replacement for the full [API contract](
 - The first connection creates the room and becomes host. Only that connection can set the room's deck; an absent deck is omitted from server state, not defaulted by the backend.
 - Handle `welcome`, `state`, and `error`. Store the `userId` from `welcome`; each `state` is a complete snapshot and must replace, not merge with, previous room state.
 - Determine the current host by comparing the assigned user ID with `state.hostId`. Host ownership can change when someone disconnects.
-- Send only the supported actions: `vote` with a string `value`, `reveal`, and `reset`. Vote values must be 1-64 characters after trimming; numeric JSON values are invalid.
+- Send only the supported actions: `vote` with a string `value`, `reveal`, and `reset`, plus the proposed `agree` action only when `state.items` is present (see the contract's proposed extension). Vote values must be 1-64 characters after trimming; numeric JSON values are invalid.
 - Votes remain private until reveal: `votes` is `null` beforehand, while `users[].hasVoted` indicates participation. Do not expose local vote values to other participants before reveal.
 - Re-voting is allowed before reveal; voting is locked after reveal until reset. Reveal and reset are host-only. Surface server errors rather than assuming a UI action succeeded.
 - There is no `leave` action: close the WebSocket to leave.

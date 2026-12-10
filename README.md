@@ -27,6 +27,9 @@ Preflight check: Copilot Chat must reply to `Hello`.
 
 If you use nvm, run `nvm use` before installing dependencies. No backend setup
 or environment file is needed; room connections use the existing live backend.
+To try backend changes that are not deployed yet, run a local mock backend and
+start the dev server with `VITE_BACKEND_URL` set to its WebSocket URL, for
+example `ws://127.0.0.1:8787/ws`. This setting is ignored in production builds.
 Do not open the source HTML through `file://`; Vite serves and compiles it.
 The project `.npmrc` and lockfile use public npm packages; contributors and
 GitHub Actions do not need private package-registry credentials.
@@ -94,8 +97,15 @@ only a face-down card. After the reveal, votes lock until the host selects
 **Clear votes and vote again**, which resets the round on the same item. A
 vote that the server does not confirm within 10 seconds is reported as not
 recorded and the stalled connection is closed so the participant can rejoin.
-The deck includes Fibonacci, question-mark and coffee-break cards. Moving on
-to the next item and the remaining Epic features are not implemented.
+The deck includes Fibonacci, question-mark and coffee-break cards.
+
+Story #11 (agreed values) is built against the *proposed* extension in the
+[API contract](docs/api-contract.md), which the live backend does not support
+yet. When a backend sends the extension's `items` field, everyone sees an
+item counter and the agreed value for each earlier item, and after the reveal
+the host can choose the agreed value and then start the next item. Against the
+live backend these controls stay hidden and the room works as before. The
+remaining Epic features are not implemented.
 
 **Known limitation (AC08):** browser JavaScript cannot distinguish the backend's
 HTTP 403 rejection of a full room from other WebSocket handshake failures.
