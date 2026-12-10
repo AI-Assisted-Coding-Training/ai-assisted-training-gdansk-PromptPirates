@@ -1,8 +1,11 @@
 <script setup>
-import { onUnmounted, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { useRoom } from "./useRoom.js";
 import { FIBONACCI_CARDS, VOTING_CARDS } from "./fibonacciDeck.js";
 import { pirateAvatarFor } from "./pirateIdentity.js";
+import { playRevealEffects } from "./revealSounds.js";
+import { getVotePresentation, VOTE_ARTWORK } from "./voteArtwork.js";
+import { useRevealAnimation } from "./useRevealAnimation.js";
 import captainImage from "./assets/pirate-captain.jpg";
 import coffeeCupImage from "./assets/coffee-cup.svg";
 
@@ -15,8 +18,44 @@ const {
 } = useRoom();
 
 const roomView = ref("room");
+const {
+  isActive: revealAnimationActive,
+  stop: skipRevealAnimation
+} = useRevealAnimation(roomState);
+const soundEnabled = ref(true);
+const soundError = ref("");
+const roomAnnouncement = ref("");
+const displayedVotes = computed(() => revealedVotes.value.map((vote) => ({
+  ...vote,
+  ...getVotePresentation(vote.value)
+})));
 watch(roomId, () => {
   roomView.value = "room";
+});
+watch(pendingCard, (pending, previous) => {
+  if (previous !== null && pending === null &&
+    roomState.value?.revealed !== true && currentParticipant.value?.hasVoted && !error.value) {
+    roomAnnouncement.value = roomAnnouncement.value === "Your vote is recorded. Your value remains private until reveal."
+      ? "Your vote is confirmed. Your value remains private until reveal."
+      : "Your vote is recorded. Your value remains private until reveal.";
+  }
+});
+watch(() => roomState.value?.revealed, (revealed, previous) => {
+  if (previous === true && revealed === false) {
+    roomAnnouncement.value = "Votes cleared. Participants can vote again.";
+  } else if (previous === false && revealed === true) {
+    roomAnnouncement.value = "Votes revealed.";
+  }
+});
+watch(() => roomState.value?.revealed, (revealed, previous) => {
+  if (revealed !== true || previous === true) return;
+  soundError.value = "";
+  void playRevealEffects(
+    revealedVotes.value.map((vote) => vote.value),
+    soundEnabled.value
+  ).catch(() => {
+    soundError.value = "A reveal sound could not play. Your browser may have blocked audio; the results are still available.";
+  });
 });
 
 onUnmounted(dispose);
@@ -295,6 +334,27 @@ onUnmounted(dispose);
       box-shadow: inset 0 0 0 2px var(--gold);
     }
 
+    .sound-setting {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      margin-block: .75rem;
+    }
+
+    .sound-setting label {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+    }
+
+    .sound-setting input {
+      width: 1.15rem;
+      min-width: 1.15rem;
+      min-height: 1.15rem;
+      margin: 0;
+      accent-color: var(--sea);
+    }
+
     .room-placeholder {
       min-height: 10rem;
       padding: 1.5rem;
@@ -350,6 +410,7 @@ onUnmounted(dispose);
 
     .fibonacci-card {
       min-height: 84px;
+      padding: .5rem .25rem;
       border: 2px solid var(--sea);
       color: var(--ink);
       background: var(--paper-light);
@@ -359,7 +420,7 @@ onUnmounted(dispose);
       transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
     }
 
-    .fibonacci-card:not(:disabled):hover {
+    .fibonacci-card:not(:disabled):not([aria-disabled="true"]):hover {
       transform: translateY(-3px);
     }
 
@@ -370,9 +431,19 @@ onUnmounted(dispose);
       box-shadow: 0 0 0 3px rgba(215, 166, 75, .25);
     }
 
-    .fibonacci-card:disabled:not([aria-pressed="true"]) {
+    .fibonacci-card[aria-disabled="true"] {
+      cursor: not-allowed;
+    }
+
+    .fibonacci-card[aria-disabled="true"]:not([aria-pressed="true"]) {
       color: var(--ink-soft);
       background: var(--foam);
+    }
+
+    .card-selection {
+      display: block;
+      font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+      font-size: .75rem;
     }
 
     .fibonacci-card--coffee {
@@ -428,6 +499,83 @@ onUnmounted(dispose);
       color: var(--ink);
       font-family: Georgia, "Times New Roman", serif;
       font-size: 1.2rem;
+    }
+
+    .revealed-vote-display {
+      display: grid;
+      min-width: 5rem;
+      justify-items: center;
+      gap: .3rem;
+    }
+
+    .revealed-vote-artwork {
+      width: min(7rem, 24vw);
+      height: 3.5rem;
+      object-fit: contain;
+    }
+
+    .reveal-animation {
+      display: grid;
+      min-height: 9rem;
+      overflow: hidden;
+      place-items: center;
+      gap: .5rem;
+      margin-block: 1rem;
+      padding: 1rem;
+      border: 1px solid rgba(215, 166, 75, .55);
+      border-radius: .5rem;
+      background: var(--paper);
+      text-align: center;
+    }
+
+    .reveal-animation img {
+      width: min(16rem, 80%);
+      height: 5rem;
+      object-fit: contain;
+      animation: reveal-ship-sail 2s ease-out both;
+    }
+
+    .reveal-animation p {
+      margin: 0;
+      font-weight: 700;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .reveal-animation img {
+        animation: none;
+      }
+
+      .fibonacci-card {
+        transition: none;
+      }
+
+      .fibonacci-card:not(:disabled):not([aria-disabled="true"]):hover {
+        transform: none;
+      }
+    }
+
+    @keyframes reveal-ship-sail {
+      from {
+        opacity: .25;
+        transform: translateX(-70%) translateY(8px);
+      }
+
+      70% {
+        opacity: 1;
+        transform: translateX(8%);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .revealed-vote-value {
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.2rem;
+      text-align: center;
     }
 
     .revealed-special-card {
@@ -609,9 +757,69 @@ onUnmounted(dispose);
       .artwork img {
         max-height: 62vh;
       }
+
+      .room-banner {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .room-banner > div {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .room-artwork {
+        width: min(100%, 120px);
+        flex: 0 0 auto;
+        align-self: flex-end;
+      }
+
+      .room-navigation button {
+        flex: 1 1 5rem;
+      }
+
+      .sound-setting {
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+
+      .sound-setting p {
+        flex-basis: 100%;
+        margin: 0;
+      }
+
+      .crew li {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .participant-identity {
+        flex-wrap: wrap;
+      }
+
+      .vote-result {
+        align-items: flex-start;
+        flex-wrap: wrap;
+      }
+
+      .vote-participant {
+        flex: 1 1 100%;
+      }
+
+      .revealed-vote-display {
+        margin-inline-start: auto;
+      }
+
+      .vote-results {
+        padding-left: 1rem;
+      }
     }
 
     @media (max-width: 420px) {
+      .room-panel {
+        padding: 1rem;
+      }
+
       .topbar-note {
         max-width: 8rem;
         text-align: right;
@@ -670,12 +878,25 @@ onUnmounted(dispose);
         </div>
         <p>Room: <strong>{{ roomId }}</strong></p>
         <p class="status" role="status">{{ statusText }}</p>
+        <p class="status" role="status" aria-atomic="true">{{ roomAnnouncement }}</p>
         <p class="error" role="alert">{{ error }}</p>
         <nav class="room-navigation" aria-label="Room screens">
           <button type="button" :aria-pressed="roomView === 'room'" @click="roomView = 'room'">Room</button>
           <button type="button" :aria-pressed="roomView === 'voting'" @click="roomView = 'voting'">Voting</button>
           <button type="button" :aria-pressed="roomView === 'results'" @click="roomView = 'results'">Results</button>
         </nav>
+        <div class="sound-setting">
+          <label>
+            <input v-model="soundEnabled" type="checkbox">
+            Play reveal sound effects
+          </label>
+          <p v-if="soundError" role="status">{{ soundError }}</p>
+        </div>
+        <div v-if="revealAnimationActive" class="reveal-animation">
+          <img :src="VOTE_ARTWORK['34'].src" alt="" aria-hidden="true">
+          <p role="status">Revealing the votes...</p>
+          <button type="button" @click="skipRevealAnimation">Skip animation</button>
+        </div>
         <section v-if="supportsAgreedValues" class="session-record" aria-labelledby="session-record-title" aria-live="polite">
           <h2 id="session-record-title">Item {{ currentItemNumber }}</h2>
           <p v-if="agreedValue !== null">Agreed value for item {{ currentItemNumber }}: <strong>{{ agreedValue }}</strong></p>
@@ -711,12 +932,15 @@ onUnmounted(dispose);
               </div>
               <span v-if="participant.id === userId"> - You</span>
               <span v-if="participant.id === roomState.hostId"> - Host</span>
-              <div v-if="roomState" class="vote-state">
+              <div v-if="roomState && !revealAnimationActive" class="vote-state">
                 <span v-if="roomState.revealed && participant.hasVoted" class="revealed-vote">
                   Vote: {{ roomState.votes?.[participant.id] ?? "unavailable" }}
                 </span>
                 <span v-else-if="roomState.revealed">No vote submitted</span>
-                <span v-else-if="participant.hasVoted" class="vote-card-back" role="img" aria-label="Vote cast; value hidden"></span>
+                <template v-else-if="participant.hasVoted">
+                  <span class="vote-card-back" aria-hidden="true"></span>
+                  <span>Vote cast; value hidden</span>
+                </template>
                 <span v-else>Still waiting to vote</span>
               </div>
             </li>
@@ -737,7 +961,7 @@ onUnmounted(dispose);
               type="button"
               class="fibonacci-card"
               :class="{ 'fibonacci-card--coffee': card.kind === 'coffee' }"
-              :disabled="!canVote"
+              :aria-disabled="!canVote"
               :aria-label="card.label"
               :aria-pressed="selectedCard === card.value"
               @click="vote(card.value)"
@@ -745,44 +969,37 @@ onUnmounted(dispose);
               <img v-if="card.kind === 'coffee'" :src="coffeeCupImage" alt="">
               <span v-else>{{ card.value }}</span>
               <span v-if="card.kind === 'coffee'" aria-hidden="true">Break</span>
+              <span v-if="selectedCard === card.value" class="card-selection" aria-hidden="true">Selected</span>
             </button>
           </div>
         </section>
         <section v-else class="room-placeholder" aria-labelledby="results-title" aria-live="polite">
           <h2 id="results-title">Results</h2>
-          <div v-if="canReveal" class="room-controls">
-            <button type="button" @click="revealVotes">Reveal votes</button>
-          </div>
-          <div v-if="canClearVotes" class="room-controls">
-            <button type="button" @click="clearVotes">
-              {{ agreedValue !== null ? `Start item ${currentItemNumber + 1}` : "Clear votes and vote again" }}
+          <div v-if="canReveal || canClearVotes" class="room-controls">
+            <button type="button" @click="canReveal ? revealVotes() : clearVotes()">
+              {{ canReveal ? "Reveal votes" : agreedValue !== null ? `Start item ${currentItemNumber + 1}` : "Clear votes and vote again" }}
             </button>
           </div>
           <p v-if="roomState && !roomState.revealed">Votes remain hidden until the host reveals them.</p>
-          <p v-else-if="roomState?.revealed && revealedVotes.length === 0">No votes were cast.</p>
-          <ol v-else-if="roomState?.revealed" class="vote-results">
-            <li v-for="vote in revealedVotes" :key="vote.participantId">
+          <p v-else-if="roomState?.revealed && !revealAnimationActive && revealedVotes.length === 0">No votes were cast.</p>
+          <ol v-else-if="roomState?.revealed && !revealAnimationActive" class="vote-results">
+            <li v-for="vote in displayedVotes" :key="vote.participantId">
               <div class="vote-result">
                 <span class="vote-participant">
                   <span class="pirate-avatar" role="img" :aria-label="`Pirate avatar: ${vote.participantAvatar.label}`">{{ vote.participantAvatar.symbol }}</span>
                   <span>{{ vote.participantName }} ({{ vote.participantId }})</span>
                 </span>
-                <span
-                  v-if="vote.value === '?'"
-                  class="revealed-special-card"
-                  role="img"
-                  aria-label="Question mark"
-                >?</span>
-                <span
-                  v-else-if="vote.value === '☕'"
-                  class="revealed-special-card revealed-special-card--coffee"
-                  role="img"
-                  aria-label="Coffee break"
-                >
-                  <img :src="coffeeCupImage" alt="">
-                  <span aria-hidden="true">Coffee break</span>
+                <span class="revealed-vote-display">
+                  <img
+                    v-if="vote.artwork"
+                    class="revealed-vote-artwork"
+                    :src="vote.artwork.src"
+                    :alt="vote.artwork.alt"
+                  >
+                  <strong class="revealed-vote-value">
+                    {{ vote.displayValue }}
+                  </strong>
                 </span>
-                <strong v-else>{{ vote.value }}</strong>
               </div>
             </li>
           </ol>
@@ -796,7 +1013,7 @@ onUnmounted(dispose);
                 class="fibonacci-card"
                 :aria-pressed="agreedValue === value"
                 @click="agreeValue(value)"
-              >{{ value }}</button>
+              >{{ value }}<span v-if="agreedValue === value" class="card-selection" aria-hidden="true">Selected</span></button>
             </div>
           </div>
         </section>
