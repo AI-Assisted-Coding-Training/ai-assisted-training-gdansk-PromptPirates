@@ -88,10 +88,14 @@ The live roster distinguishes duplicate names by participant ID and marks the
 current host. Leaving closes the WebSocket. Rejoining or reloading creates a new
 participant, with no previous vote or guaranteed host role. Server shutdown
 retries wait three seconds; other failures offer manual rejoining. Fibonacci
-voting and host-only reveal/results are implemented. Votes lock after reveal;
-vote changes within a round are not available. The deck includes Fibonacci,
-question-mark and coffee-break cards. Reset and the remaining Epic features
-are not implemented.
+voting and host-only reveal/results are implemented. Participants can change
+their card until the reveal; only the latest vote counts and others still see
+only a face-down card. After the reveal, votes lock until the host selects
+**Clear votes and vote again**, which resets the round on the same item. A
+vote that the server does not confirm within 10 seconds is reported as not
+recorded and the stalled connection is closed so the participant can rejoin.
+The deck includes Fibonacci, question-mark and coffee-break cards. Moving on
+to the next item and the remaining Epic features are not implemented.
 
 **Known limitation (AC08):** browser JavaScript cannot distinguish the backend's
 HTTP 403 rejection of a full room from other WebSocket handshake failures.

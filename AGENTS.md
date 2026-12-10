@@ -4,7 +4,7 @@
 
 - Planning Poker is a web application for agile estimation: participants join a room, vote privately, reveal votes, and agree on an estimate.
 - This repository owns the static frontend. The backend is an existing service whose source is not in this repository; the team owns it and changes it when a backlog feature needs new capabilities. Integrate with it through the API contract.
-- The repository contains a Vue + Vite landing page and shared-room entry with a live roster, project documentation, backlog configuration, and agent skills. Voting and the other Epic features are not implemented. Do not describe planned functionality as implemented.
+- The repository contains a Vue + Vite landing page and shared-room entry with a live roster, Fibonacci and special-card voting, vote changes before the reveal, and host-only reveal and clear, plus project documentation, backlog configuration, and agent skills. Moving on to the next item and the other Epic features are not implemented. Do not describe planned functionality as implemented.
 - GitHub Pages is the documented deployment target.
 
 ## Sources of truth
