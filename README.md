@@ -87,8 +87,9 @@ Query links work on GitHub Pages without server-side routing.
 The live roster distinguishes duplicate names by participant ID and marks the
 current host. Leaving closes the WebSocket. Rejoining or reloading creates a new
 participant, with no previous vote or guaranteed host role. Server shutdown
-retries wait three seconds; other failures offer manual rejoining. Voting and
-the remaining Epic features are not implemented by Story #5.
+retries wait three seconds; other failures offer manual rejoining. Fibonacci
+voting and host-only reveal/results are implemented. Votes lock after reveal;
+reset and the remaining Epic features are not implemented.
 
 **Known limitation (AC08):** browser JavaScript cannot distinguish the backend's
 HTTP 403 rejection of a full room from other WebSocket handshake failures.
