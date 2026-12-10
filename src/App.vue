@@ -1,12 +1,14 @@
 <script setup>
 import { onUnmounted } from "vue";
 import { useRoom } from "./useRoom.js";
+import { FIBONACCI_CARDS } from "./fibonacciDeck.js";
 import captainImage from "./assets/pirate-captain.jpg";
 
 const {
   roomId, displayName, roomLink, userId, roomState, connectionStatus,
-  error, copyStatus, participants, statusText,
-  createRoom, rejoinRoom, leaveRoom, copyLink, dispose
+  error, copyStatus, participants, currentParticipant, canVote, canReveal,
+  revealedVotes, selectedCard, pendingCard, statusText,
+  createRoom, rejoinRoom, revealVotes, leaveRoom, copyLink, vote, dispose
 } = useRoom();
 
 onUnmounted(dispose);
@@ -246,6 +248,100 @@ onUnmounted(dispose);
       background: var(--paper-light);
     }
 
+    .voting-panel {
+      margin-top: 2rem;
+    }
+
+    .fibonacci-deck {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+      gap: .65rem;
+      margin-block: 1rem 2rem;
+    }
+
+    .fibonacci-card {
+      min-height: 84px;
+      border: 2px solid var(--sea);
+      color: var(--ink);
+      background: var(--paper-light);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.5rem;
+      font-weight: 700;
+      transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+    }
+
+    .fibonacci-card:not(:disabled):hover {
+      transform: translateY(-3px);
+    }
+
+    .fibonacci-card[aria-pressed="true"] {
+      border: 4px solid var(--gold);
+      color: var(--paper-light);
+      background: var(--ink);
+      box-shadow: 0 0 0 3px rgba(215, 166, 75, .25);
+    }
+
+    .fibonacci-card:disabled:not([aria-pressed="true"]) {
+      color: var(--ink-soft);
+      background: var(--foam);
+    }
+
+    .vote-state {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-top: .75rem;
+      color: var(--ink-soft);
+      font-size: .9rem;
+      font-weight: 700;
+    }
+
+    .vote-card-back {
+      display: inline-grid;
+      width: 32px;
+      height: 46px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 2px solid var(--gold);
+      border-radius: .25rem;
+      background: repeating-linear-gradient(45deg, var(--sea), var(--sea) 4px, var(--ink) 4px, var(--ink) 7px);
+      box-shadow: 0 2px 4px rgba(16, 42, 54, .2);
+    }
+
+    .vote-card-back::after {
+      width: 14px;
+      height: 24px;
+      border: 1px solid rgba(252, 248, 237, .8);
+      border-radius: 50%;
+      content: "";
+    }
+
+    .revealed-vote {
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.2rem;
+    }
+
+    .vote-results {
+      display: grid;
+      gap: .75rem;
+      padding-left: 1.5rem;
+    }
+
+    .vote-results li {
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: var(--paper-light);
+    }
+
+    .vote-result {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
     .status,
     .error {
       line-height: 1.6;
@@ -431,8 +527,50 @@ onUnmounted(dispose);
             <strong>{{ participant.name }}</strong> ({{ participant.id }})
             <span v-if="participant.id === userId"> - You</span>
             <span v-if="participant.id === roomState.hostId"> - Host</span>
+            <div v-if="roomState" class="vote-state">
+              <span v-if="roomState.revealed && participant.hasVoted" class="revealed-vote">
+                Vote: {{ roomState.votes?.[participant.id] ?? "unavailable" }}
+              </span>
+              <span v-else-if="roomState.revealed">No vote submitted</span>
+              <span v-else-if="participant.hasVoted" class="vote-card-back" role="img" aria-label="Vote cast; value hidden"></span>
+              <span v-else>Still waiting to vote</span>
+            </div>
           </li>
         </ul>
+        <section v-if="roomState" class="voting-panel" aria-labelledby="voting-title">
+          <h2 id="voting-title">Choose your estimate</h2>
+          <p v-if="roomState.revealed" class="status" role="status">Voting is locked until reset.</p>
+          <p v-else-if="pendingCard !== null" class="status" role="status">Recording your vote...</p>
+          <p v-else-if="currentParticipant?.hasVoted" class="status" role="status">
+            Your vote is recorded. You can change it until votes are revealed.
+          </p>
+          <div class="fibonacci-deck" role="group" aria-label="Fibonacci voting cards">
+            <button
+              v-for="card in FIBONACCI_CARDS"
+              :key="card"
+              type="button"
+              class="fibonacci-card"
+              :disabled="!canVote"
+              :aria-pressed="selectedCard === card"
+              @click="vote(card)"
+            >{{ card }}</button>
+          </div>
+        </section>
+        <div v-if="canReveal" class="room-controls">
+          <button type="button" @click="revealVotes">Reveal votes</button>
+        </div>
+        <section v-if="roomState?.revealed" aria-labelledby="results-title" aria-live="polite">
+          <h2 id="results-title">Revealed votes</h2>
+          <p v-if="revealedVotes.length === 0">No votes were cast.</p>
+          <ol v-else class="vote-results">
+            <li v-for="vote in revealedVotes" :key="vote.participantId">
+              <div class="vote-result">
+                <span>{{ vote.participantName }} ({{ vote.participantId }})</span>
+                <strong>{{ vote.value }}</strong>
+              </div>
+            </li>
+          </ol>
+        </section>
       </section>
     </main>
 
