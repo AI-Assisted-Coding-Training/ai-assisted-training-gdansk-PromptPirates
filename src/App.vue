@@ -8,8 +8,8 @@ import coffeeCupImage from "./assets/coffee-cup.svg";
 const {
   roomId, displayName, roomLink, userId, roomState, connectionStatus,
   error, copyStatus, participants, currentParticipant, canVote, canReveal,
-  revealedVotes, selectedCard, pendingCard, statusText,
-  createRoom, rejoinRoom, revealVotes, leaveRoom, copyLink, vote, dispose
+  canClearVotes, revealedVotes, selectedCard, pendingCard, statusText,
+  createRoom, rejoinRoom, revealVotes, clearVotes, leaveRoom, copyLink, vote, dispose
 } = useRoom();
 
 const roomView = ref("room");
@@ -671,7 +671,7 @@ onUnmounted(dispose);
           <p v-else-if="roomState.revealed" class="status" role="status">Voting is locked until reset.</p>
           <p v-else-if="pendingCard !== null" class="status" role="status">Recording your vote...</p>
           <p v-else-if="currentParticipant?.hasVoted" class="status" role="status">
-            Your vote is recorded. Wait for the host to reveal the votes.
+            Your vote is recorded. You can choose a different card until the host reveals the votes.
           </p>
           <div class="fibonacci-deck" role="group" aria-label="Estimation voting cards">
             <button
@@ -695,6 +695,9 @@ onUnmounted(dispose);
           <h2 id="results-title">Results</h2>
           <div v-if="canReveal" class="room-controls">
             <button type="button" @click="revealVotes">Reveal votes</button>
+          </div>
+          <div v-if="canClearVotes" class="room-controls">
+            <button type="button" @click="clearVotes">Clear votes and vote again</button>
           </div>
           <p v-if="roomState && !roomState.revealed">Votes remain hidden until the host reveals them.</p>
           <p v-else-if="roomState?.revealed && revealedVotes.length === 0">No votes were cast.</p>

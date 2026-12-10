@@ -1,6 +1,8 @@
 import { ref, shallowRef, computed } from "vue";
 import { VOTING_CARDS } from "./fibonacciDeck.js";
 
+export const VOTE_CONFIRMATION_TIMEOUT_MS = 10000;
+
 export function useRoom() {
   const backendUrl = "wss://planning-poker-backend-ymq7.onrender.com/ws";
   const roomPattern = /^[a-z0-9]{4,32}(-[a-z0-9]{4,32})*$/;
@@ -17,6 +19,7 @@ export function useRoom() {
   let socket = null;
   let connectionTimer = null;
   let reconnectTimer = null;
+  let voteTimer = null;
 
   const participants = computed(() => roomState.value?.users ?? []);
   const currentParticipant = computed(() =>
@@ -26,7 +29,6 @@ export function useRoom() {
     connectionStatus.value === "connected" &&
     roomState.value !== null &&
     currentParticipant.value !== null &&
-    !currentParticipant.value.hasVoted &&
     !roomState.value.revealed &&
     pendingCard.value === null
   );
@@ -35,6 +37,9 @@ export function useRoom() {
   const canReveal = computed(() =>
     connectionStatus.value === "connected" && isHost.value &&
     roomState.value?.revealed === false);
+  const canClearVotes = computed(() =>
+    connectionStatus.value === "connected" && isHost.value &&
+    roomState.value?.revealed === true);
   const numericValue = (value) => {
     const normalized = value.trim();
     if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
@@ -80,6 +85,7 @@ export function useRoom() {
   function clearSession() {
     clearTimeout(connectionTimer);
     clearTimeout(reconnectTimer);
+    clearTimeout(voteTimer);
     const previousSocket = socket;
     socket = null;
     if (previousSocket) previousSocket.close();
@@ -104,6 +110,7 @@ export function useRoom() {
   function connectionFailed(hadSession) {
     const voteWasPending = pendingCard.value !== null;
     clearTimeout(connectionTimer);
+    clearTimeout(voteTimer);
     const failedSocket = socket;
     socket = null;
     if (failedSocket && failedSocket.readyState !== WebSocket.CLOSING &&
@@ -164,16 +171,25 @@ export function useRoom() {
           : message.votes === null)) {
         roomState.value = message;
         const participant = message.users.find((user) => user.id === userId.value);
-        if (participant?.hasVoted && pendingCard.value !== null) {
+        if (pendingCard.value !== null && message.revealed) {
+          // The reveal was processed first, so the server rejects the pending vote.
+          clearTimeout(voteTimer);
+          pendingCard.value = null;
+        } else if (participant?.hasVoted && pendingCard.value !== null) {
+          clearTimeout(voteTimer);
           selectedCard.value = pendingCard.value;
           pendingCard.value = null;
         } else if (!participant?.hasVoted && pendingCard.value === null) {
           selectedCard.value = null;
         }
+        if (message.revealed && typeof message.votes[userId.value] === "string") {
+          selectedCard.value = message.votes[userId.value];
+        }
         receivedState = true;
         clearTimeout(connectionTimer);
         connectionStatus.value = "connected";
       } else if (message?.type === "error" && typeof message.message === "string") {
+        clearTimeout(voteTimer);
         pendingCard.value = null;
         error.value = message.message;
       } else {
@@ -253,7 +269,14 @@ export function useRoom() {
     } catch {
       pendingCard.value = null;
       error.value = "Your vote could not be recorded. Check your connection and rejoin.";
+      return;
     }
+    const votingSocket = socket;
+    clearTimeout(voteTimer);
+    voteTimer = setTimeout(() => {
+      if (socket !== votingSocket || pendingCard.value === null) return;
+      connectionFailed(true);
+    }, VOTE_CONFIRMATION_TIMEOUT_MS);
   }
 
   function revealVotes() {
@@ -263,6 +286,16 @@ export function useRoom() {
       socket.send(JSON.stringify({ type: "reveal" }));
     } catch {
       error.value = "Could not send the reveal request. Rejoin the room and try again.";
+    }
+  }
+
+  function clearVotes() {
+    if (!canClearVotes.value) return;
+    error.value = "";
+    try {
+      socket.send(JSON.stringify({ type: "reset" }));
+    } catch {
+      error.value = "Could not send the request to clear the votes. Rejoin the room and try again.";
     }
   }
 
@@ -309,7 +342,7 @@ export function useRoom() {
   return {
     roomId, displayName, roomLink, userId, roomState, connectionStatus,
     error, copyStatus, participants, currentParticipant, canVote,
-    canReveal, revealedVotes, selectedCard, pendingCard, statusText,
-    createRoom, rejoinRoom, revealVotes, leaveRoom, copyLink, vote, dispose
+    canReveal, canClearVotes, revealedVotes, selectedCard, pendingCard, statusText,
+    createRoom, rejoinRoom, revealVotes, clearVotes, leaveRoom, copyLink, vote, dispose
   };
 }

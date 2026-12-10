@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { FIBONACCI_CARDS, VOTING_CARDS } from "../src/fibonacciDeck.js";
-import { useRoom } from "../src/useRoom.js";
+import { VOTE_CONFIRMATION_TIMEOUT_MS, useRoom } from "../src/useRoom.js";
 
 const globalNames = ["window", "location", "history", "document", "navigator",
   "WebSocket", "setTimeout", "clearTimeout"];
@@ -151,11 +151,18 @@ test("Fibonacci cards send string votes and only select them after server confir
   });
   assert.equal(app.pendingCard.value, null);
   assert.equal(app.selectedCard.value, "8");
-  assert.equal(app.canVote.value, false);
+  assert.equal(app.canVote.value, true);
 
-  const sentCount = sockets[0].sent.length;
   app.vote("13");
-  assert.equal(sockets[0].sent.length, sentCount);
+  assert.deepEqual(sockets[0].sent.at(-1), { type: "vote", value: "13" });
+  assert.equal(app.pendingCard.value, "13");
+  assert.equal(app.selectedCard.value, "8");
+  sockets[0].message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ ...users[0], hasVoted: true }, users[1]]
+  });
+  assert.equal(app.pendingCard.value, null);
+  assert.equal(app.selectedCard.value, "13");
 });
 
 test("question mark and coffee-break cards send string votes and select after confirmation", () => {
@@ -318,6 +325,93 @@ test("revealed votes lock cards until reset, and server or connection failures a
   sockets[0].emit("error", {});
   assert.match(app.error.value, /vote could not be recorded/i);
   assert.equal(app.pendingCard.value, null);
+});
+
+test("only the host can clear revealed votes, and refusals stay visible", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const voted = [{ id: "host", name: "Captain", hasVoted: true },
+    { id: "u2", name: "Matey", hasVoted: true }];
+  welcome(socket, "host", voted);
+  app.vote("5");
+  socket.message({ type: "state", hostId: "host", users: voted, revealed: false, votes: null });
+  assert.equal(app.canClearVotes.value, false);
+  app.clearVotes();
+  assert.deepEqual(socket.sent.at(-1), { type: "vote", value: "5" });
+
+  socket.message({
+    type: "state", hostId: "host", users: voted, revealed: true,
+    votes: { host: "5", u2: "8" }
+  });
+  assert.equal(app.canClearVotes.value, true);
+  app.clearVotes();
+  assert.deepEqual(socket.sent.at(-1), { type: "reset" });
+  assert.equal(app.roomState.value.revealed, true);
+
+  const cleared = voted.map((user) => ({ ...user, hasVoted: false }));
+  socket.message({ type: "state", hostId: "host", users: cleared, revealed: false, votes: null });
+  assert.equal(app.selectedCard.value, null);
+  assert.equal(app.canVote.value, true);
+  assert.equal(app.canClearVotes.value, false);
+  socket.message({ type: "error", message: "Votes are already reset" });
+  assert.equal(app.error.value, "Votes are already reset");
+
+  socket.message({
+    type: "state", hostId: "u2", users: voted, revealed: true,
+    votes: { host: "5", u2: "8" }
+  });
+  assert.equal(app.canClearVotes.value, false);
+  const sentCount = socket.sent.length;
+  app.clearVotes();
+  assert.equal(socket.sent.length, sentCount);
+});
+
+test("an unconfirmed vote times out with a visible failure and closes the stalled socket", () => {
+  const { app, sockets, timers } = openApp("?room=abcd");
+  const users = [{ id: "u1", name: "Captain", hasVoted: false }];
+  welcome(sockets[0], "u1", users);
+  app.vote("8");
+  const voteTimeout = [...timers.values()].find((timer) => timer.delay === VOTE_CONFIRMATION_TIMEOUT_MS);
+  assert.ok(voteTimeout);
+  voteTimeout.callback();
+  assert.equal(sockets[0].closed, true);
+  assert.equal(app.pendingCard.value, null);
+  assert.equal(app.connectionStatus.value, "disconnected");
+  assert.match(app.error.value, /vote could not be recorded/i);
+
+  const confirmed = openApp("?room=abcd");
+  welcome(confirmed.sockets[0], "u1", users);
+  confirmed.app.vote("8");
+  confirmed.sockets[0].message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ ...users[0], hasVoted: true }]
+  });
+  assert.equal([...confirmed.timers.values()].some((timer) =>
+    timer.delay === VOTE_CONFIRMATION_TIMEOUT_MS), false);
+  assert.equal(confirmed.sockets[0].closed, undefined);
+});
+
+test("a vote overtaken by the reveal keeps the earlier selection", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const voted = [{ id: "u1", name: "Captain", hasVoted: true }];
+  welcome(sockets[0], "u1", [{ ...voted[0], hasVoted: false }]);
+  app.vote("5");
+  sockets[0].message({ type: "state", hostId: "u1", users: voted, revealed: false, votes: null });
+  app.vote("13");
+  sockets[0].message({ type: "state", hostId: "u1", users: voted, revealed: true, votes: { u1: "5" } });
+  assert.equal(app.pendingCard.value, null);
+  assert.equal(app.selectedCard.value, "5");
+  sockets[0].message({ type: "error", message: "Voting is locked until reset" });
+  assert.equal(app.error.value, "Voting is locked until reset");
+
+  sockets[0].message({ type: "state", hostId: "u1", users: [{ ...voted[0], hasVoted: false }], revealed: false, votes: null });
+  app.vote("8");
+  sockets[0].message({ type: "state", hostId: "u1", users: voted, revealed: false, votes: null });
+  app.vote("13");
+  sockets[0].message({ type: "state", hostId: "u1", users: voted, revealed: false, votes: null });
+  assert.equal(app.selectedCard.value, "13");
+  sockets[0].message({ type: "state", hostId: "u1", users: voted, revealed: true, votes: { u1: "8" } });
+  assert.equal(app.selectedCard.value, "8");
 });
 
 test("rejoining clears the session and ignores events from old sockets", () => {
