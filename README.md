@@ -88,7 +88,8 @@ The live roster distinguishes duplicate names by participant ID and marks the
 current host. Leaving closes the WebSocket. Rejoining or reloading creates a new
 participant, with no previous vote or guaranteed host role. Server shutdown
 retries wait three seconds; other failures offer manual rejoining. Voting and
-the remaining Epic features are not implemented by Story #5.
+the remaining Epic features are not implemented. The room's Voting and Results
+screens are visual placeholders; they do not submit or reveal votes.
 
 **Known limitation (AC08):** browser JavaScript cannot distinguish the backend's
 HTTP 403 rejection of a full room from other WebSocket handshake failures.
