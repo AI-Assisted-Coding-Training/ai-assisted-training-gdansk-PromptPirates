@@ -2,11 +2,12 @@
 import { onUnmounted, ref, watch } from "vue";
 import { useRoom } from "./useRoom.js";
 import { FIBONACCI_CARDS, VOTING_CARDS } from "./fibonacciDeck.js";
+import { pirateAvatarFor } from "./pirateIdentity.js";
 import captainImage from "./assets/pirate-captain.jpg";
 import coffeeCupImage from "./assets/coffee-cup.svg";
 
 const {
-  roomId, displayName, roomLink, userId, roomState, connectionStatus,
+  roomId, roomLink, userId, roomState, connectionStatus,
   error, copyStatus, participants, currentParticipant, canVote, canReveal,
   canClearVotes, revealedVotes, selectedCard, pendingCard, statusText,
   supportsAgreedValues, sessionItems, currentItemNumber, agreedValue, canAgree,
@@ -317,6 +318,25 @@ onUnmounted(dispose);
       background: var(--paper-light);
     }
 
+    .participant-identity,
+    .vote-participant {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+    }
+
+    .pirate-avatar {
+      display: inline-grid;
+      width: 2.5rem;
+      height: 2.5rem;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: var(--foam);
+      font-size: 1.35rem;
+    }
+
     .voting-panel {
       margin-top: 2rem;
     }
@@ -452,6 +472,11 @@ onUnmounted(dispose);
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
+    }
+
+    .vote-participant {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
 
     .session-record {
@@ -617,9 +642,7 @@ onUnmounted(dispose);
         <h1 id="hero-title">Good estimates. No mutiny.</h1>
         <p class="intro">Bring your crew together to size up the work ahead. Vote privately, reveal together, and find your way forward as a team.</p>
         <form class="room-controls" @submit.prevent="createRoom">
-          <label for="display-name">Display name</label>
-          <input id="display-name" v-model="displayName" maxlength="32" required aria-describedby="name-note">
-          <small id="name-note">Use an interim name. No sign-in needed.</small>
+          <p>Your pirate name and avatar are chosen when you join. No name to enter.</p>
           <button type="submit">Start a new room</button>
         </form>
         <p class="error" role="alert">{{ error }}</p>
@@ -671,9 +694,7 @@ onUnmounted(dispose);
             <p role="status">{{ copyStatus }}</p>
           </div>
           <form class="room-controls" @submit.prevent="rejoinRoom">
-            <label for="room-name">Display name</label>
-            <input id="room-name" v-model="displayName" maxlength="32" required aria-describedby="rejoin-note">
-            <small id="rejoin-note">Rejoining creates a new participant, with no earlier vote or guaranteed host role.</small>
+            <p>Rejoining gives you a new pirate name and avatar. Your previous vote and host role are not restored.</p>
             <div class="actions">
               <button type="submit" :disabled="connectionStatus === 'connecting'">Rejoin room</button>
               <button type="button" @click="leaveRoom">Leave room</button>
@@ -684,7 +705,10 @@ onUnmounted(dispose);
           <p v-else>Participant list unavailable until connected.</p>
           <ul class="crew" aria-live="polite" aria-label="Room participants">
             <li v-for="participant in participants" :key="participant.id">
-              <strong>{{ participant.name }}</strong> ({{ participant.id }})
+              <div class="participant-identity">
+                <span class="pirate-avatar" role="img" :aria-label="`Pirate avatar: ${pirateAvatarFor(participant.id).label}`">{{ pirateAvatarFor(participant.id).symbol }}</span>
+                <strong>{{ participant.name }}</strong> ({{ participant.id }})
+              </div>
               <span v-if="participant.id === userId"> - You</span>
               <span v-if="participant.id === roomState.hostId"> - Host</span>
               <div v-if="roomState" class="vote-state">
@@ -739,7 +763,10 @@ onUnmounted(dispose);
           <ol v-else-if="roomState?.revealed" class="vote-results">
             <li v-for="vote in revealedVotes" :key="vote.participantId">
               <div class="vote-result">
-                <span>{{ vote.participantName }} ({{ vote.participantId }})</span>
+                <span class="vote-participant">
+                  <span class="pirate-avatar" role="img" :aria-label="`Pirate avatar: ${vote.participantAvatar.label}`">{{ vote.participantAvatar.symbol }}</span>
+                  <span>{{ vote.participantName }} ({{ vote.participantId }})</span>
+                </span>
                 <span
                   v-if="vote.value === '?'"
                   class="revealed-special-card"

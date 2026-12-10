@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { FIBONACCI_CARDS, VOTING_CARDS } from "../src/fibonacciDeck.js";
+import { createPirateName, pirateAvatarFor } from "../src/pirateIdentity.js";
 import { VOTE_CONFIRMATION_TIMEOUT_MS, useRoom } from "../src/useRoom.js";
 
 const globalNames = ["window", "location", "history", "document", "navigator",
@@ -90,22 +91,34 @@ test("invalid and duplicate room references do not connect", () => {
   }
 });
 
-test("generated links preserve the static site path and names are validated and encoded", () => {
+test("generated links preserve the static site path and connect with a generated pirate name", () => {
   const { app, sockets } = openApp();
-  app.displayName.value = "   ";
-  app.createRoom();
-  assert.equal(sockets.length, 0);
-  assert.match(app.error.value, /1 to 32/);
-  app.displayName.value = "x".repeat(33);
-  app.createRoom();
-  assert.equal(sockets.length, 0);
-  app.displayName.value = "  Captain & crew  ";
   app.createRoom();
   assert.match(app.roomId.value, /^[a-z0-9]{32}$/);
   assert.equal(new URL(app.roomLink.value).pathname, "/poker/index.html");
   assert.equal(sockets[0].url.searchParams.get("room"), app.roomId.value);
-  assert.equal(sockets[0].url.searchParams.get("name"), "Captain & crew");
+  const name = sockets[0].url.searchParams.get("name");
+  assert.ok(name.length >= 1 && name.length <= 32);
+  assert.match(name, /^[A-Za-z]+ [A-Za-z]+$/);
   assert.equal(sockets[0].url.searchParams.has("deck"), false);
+});
+
+test("pirate names fit backend bounds and avatars stay stable for a participant ID", () => {
+  const randomValues = [0, 0, 0.99, 0.99];
+  const names = [
+    createPirateName(() => randomValues.shift()),
+    createPirateName(() => randomValues.shift())
+  ];
+  assert.notEqual(names[0], names[1]);
+  for (const name of names) {
+    assert.ok(name.length >= 1 && name.length <= 32);
+    assert.match(name, /^[A-Za-z]+ [A-Za-z]+$/);
+  }
+
+  const avatar = pirateAvatarFor("participant-123");
+  assert.deepEqual(pirateAvatarFor("participant-123"), avatar);
+  assert.ok(avatar.symbol.length > 0);
+  assert.ok(avatar.label.length > 0);
 });
 
 test("snapshots replace the roster, keep duplicate names distinct, and update host identity", () => {
@@ -267,6 +280,7 @@ test("revealed votes use participant IDs and sort numbers before non-numeric car
     { participantId: "u3", participantName: "Lee", value: "?" },
     { participantId: "u4", participantName: "Pat", value: "☕" }
   ]);
+  assert.deepEqual(app.revealedVotes.value[0].participantAvatar, pirateAvatarFor("u6"));
 });
 
 test("revealing a round with no votes yields an empty result", () => {
@@ -471,12 +485,17 @@ test("malformed agreed-value fields are rejected instead of replacing the room s
 
 test("rejoining clears the session and ignores events from old sockets", () => {
   const { app, sockets } = openApp("?room=abcd");
-  welcome(sockets[0], "u1", [{ id: "u1", name: "Crew member", hasVoted: true }]);
+  const firstName = sockets[0].url.searchParams.get("name");
+  assert.ok(firstName.length >= 1 && firstName.length <= 32);
+  welcome(sockets[0], "u1", [{ id: "u1", name: firstName, hasVoted: true }]);
   app.rejoinRoom();
   assert.equal(sockets[0].closed, true);
   assert.equal(app.userId.value, null);
   assert.equal(app.roomState.value, null);
-  welcome(sockets[1], "u2", [{ id: "u2", name: "Crew member", hasVoted: false }], "other-host");
+  const rejoinName = sockets[1].url.searchParams.get("name");
+  assert.ok(rejoinName.length >= 1 && rejoinName.length <= 32);
+  assert.match(rejoinName, /^[A-Za-z]+ [A-Za-z]+$/);
+  welcome(sockets[1], "u2", [{ id: "u2", name: rejoinName, hasVoted: false }], "other-host");
   welcome(sockets[0], "u1", [{ id: "u1", name: "Old session", hasVoted: true }]);
   assert.equal(app.userId.value, "u2");
   assert.equal(app.participants.value[0].hasVoted, false);
@@ -515,13 +534,17 @@ test("shutdown retries wait three seconds and leaving cancels them", () => {
 
 test("a pending vote failure remains visible through a server restart and reconnect", () => {
   const { app, sockets, timers } = openApp("?room=abcd");
-  welcome(sockets[0], "u1", [{ id: "u1", name: "Crew member", hasVoted: false }]);
+  welcome(sockets[0], "u1", [{
+    id: "u1", name: sockets[0].url.searchParams.get("name"), hasVoted: false
+  }]);
   app.vote("8");
   sockets[0].emit("close", { code: 1001, reason: "server_shutdown" });
   assert.match(app.error.value, /vote could not be recorded/i);
 
   [...timers.values()].find((timer) => timer.delay === 3000).callback();
-  welcome(sockets[1], "u2", [{ id: "u2", name: "Crew member", hasVoted: false }]);
+  const reconnectName = sockets[1].url.searchParams.get("name");
+  assert.ok(reconnectName.length >= 1 && reconnectName.length <= 32);
+  welcome(sockets[1], "u2", [{ id: "u2", name: reconnectName, hasVoted: false }]);
   assert.match(app.error.value, /vote could not be recorded/i);
 });
 

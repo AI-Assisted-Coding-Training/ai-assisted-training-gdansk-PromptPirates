@@ -82,9 +82,14 @@ use fixed ports and fail clearly if a port is occupied. Press Ctrl+C to stop.
 Use the local Vite dev server, or deploy the generated `dist/` directory to a
 static host. Vue and application assets are bundled in the build.
 
-Enter an interim display name (default: `Crew member`) and select **Start a new
-room**. Share the link shown after connection. Opening a `?room=` link joins that
-room automatically with the interim name; **Rejoin room** lets you change it.
+Select **Start a new room** or open a `?room=` link to join; no name entry is
+needed. Each connection receives a randomly generated pirate name, sent to the
+backend within its 1–32 character limit. An avatar is derived from the
+backend-assigned participant ID, so everyone sees the same accessible avatar
+beside that person's roster entry and revealed vote. **Rejoin room** and fresh
+connections after a server restart generate a new pirate name and derive the
+avatar again from the fresh participant ID; the backend still treats each
+connection as a fresh session.
 Query links work on GitHub Pages without server-side routing.
 
 The live roster distinguishes duplicate names by participant ID and marks the
