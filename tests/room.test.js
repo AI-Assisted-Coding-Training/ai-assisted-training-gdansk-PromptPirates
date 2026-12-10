@@ -414,6 +414,61 @@ test("a vote overtaken by the reveal keeps the earlier selection", () => {
   assert.equal(app.selectedCard.value, "8");
 });
 
+test("agreed values are offered only when the backend supports them and only to the host after reveal", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const users = [{ id: "host", name: "Captain", hasVoted: true },
+    { id: "u2", name: "Matey", hasVoted: true }];
+  welcome(socket, "host", users);
+  socket.message({ type: "state", hostId: "host", users, revealed: true, votes: { host: "5", u2: "8" } });
+  assert.equal(app.supportsAgreedValues.value, false);
+  assert.equal(app.canAgree.value, false);
+  app.agreeValue("8");
+  assert.deepEqual(socket.sent, []);
+
+  const extended = { type: "state", hostId: "host", users, items: ["3"], agreedValue: null };
+  socket.message({ ...extended, revealed: false, votes: null });
+  assert.equal(app.supportsAgreedValues.value, true);
+  assert.equal(app.currentItemNumber.value, 2);
+  assert.equal(app.canAgree.value, false);
+  app.agreeValue("8");
+  assert.deepEqual(socket.sent, []);
+
+  socket.message({ ...extended, revealed: true, votes: { host: "5", u2: "8" } });
+  assert.equal(app.canAgree.value, true);
+  app.agreeValue("?");
+  assert.deepEqual(socket.sent, []);
+  app.agreeValue("8");
+  assert.deepEqual(socket.sent, [{ type: "agree", value: "8" }]);
+  assert.equal(app.agreedValue.value, null);
+
+  socket.message({ ...extended, revealed: true, votes: { host: "5", u2: "8" }, agreedValue: "8" });
+  assert.equal(app.agreedValue.value, "8");
+  socket.message({ ...extended, revealed: false, votes: null, items: ["3", "8"], agreedValue: null });
+  assert.deepEqual(app.sessionItems.value, ["3", "8"]);
+  assert.equal(app.currentItemNumber.value, 3);
+
+  socket.message({ ...extended, hostId: "u2", revealed: true, votes: { host: "5", u2: "8" } });
+  assert.equal(app.canAgree.value, false);
+  const sentCount = socket.sent.length;
+  app.agreeValue("5");
+  assert.equal(socket.sent.length, sentCount);
+  socket.message({ type: "error", message: "Only the host can set the agreed value" });
+  assert.equal(app.error.value, "Only the host can set the agreed value");
+});
+
+test("malformed agreed-value fields are rejected instead of replacing the room state", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const users = [{ id: "host", name: "Captain", hasVoted: false }];
+  welcome(sockets[0], "host", users);
+  const state = app.roomState.value;
+  for (const bad of [{ items: [8] }, { items: "8" }, { items: [], agreedValue: 8 }]) {
+    sockets[0].message({ type: "state", hostId: "host", users, revealed: false, votes: null, ...bad });
+    assert.strictEqual(app.roomState.value, state);
+    assert.match(app.error.value, /unexpected/);
+  }
+});
+
 test("rejoining clears the session and ignores events from old sockets", () => {
   const { app, sockets } = openApp("?room=abcd");
   welcome(sockets[0], "u1", [{ id: "u1", name: "Crew member", hasVoted: true }]);
