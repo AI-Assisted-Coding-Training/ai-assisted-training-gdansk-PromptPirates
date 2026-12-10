@@ -1,7 +1,7 @@
 <script setup>
 import { onUnmounted, ref, watch } from "vue";
 import { useRoom } from "./useRoom.js";
-import { VOTING_CARDS } from "./fibonacciDeck.js";
+import { FIBONACCI_CARDS, VOTING_CARDS } from "./fibonacciDeck.js";
 import { pirateAvatarFor } from "./pirateIdentity.js";
 import captainImage from "./assets/pirate-captain.jpg";
 import coffeeCupImage from "./assets/coffee-cup.svg";
@@ -10,7 +10,8 @@ const {
   roomId, roomLink, userId, roomState, connectionStatus,
   error, copyStatus, participants, currentParticipant, canVote, canReveal,
   canClearVotes, revealedVotes, selectedCard, pendingCard, statusText,
-  createRoom, rejoinRoom, revealVotes, clearVotes, leaveRoom, copyLink, vote, dispose
+  supportsAgreedValues, sessionItems, currentItemNumber, agreedValue, canAgree,
+  createRoom, rejoinRoom, revealVotes, clearVotes, agreeValue, leaveRoom, copyLink, vote, dispose
 } = useRoom();
 
 const roomView = ref("room");
@@ -478,6 +479,28 @@ onUnmounted(dispose);
       overflow-wrap: anywhere;
     }
 
+    .session-record {
+      margin-bottom: 1.5rem;
+      padding: 1rem 1.25rem;
+      border: 1px solid rgba(215, 166, 75, .55);
+      border-radius: .5rem;
+      background: var(--paper);
+    }
+
+    .session-record h2 {
+      margin: 0 0 .5rem;
+      font-size: 1.15rem;
+    }
+
+    .session-record p,
+    .session-record ol {
+      margin: .25rem 0;
+    }
+
+    .agreed-chooser {
+      margin-top: 1.5rem;
+    }
+
     .status,
     .error {
       line-height: 1.6;
@@ -653,6 +676,16 @@ onUnmounted(dispose);
           <button type="button" :aria-pressed="roomView === 'voting'" @click="roomView = 'voting'">Voting</button>
           <button type="button" :aria-pressed="roomView === 'results'" @click="roomView = 'results'">Results</button>
         </nav>
+        <section v-if="supportsAgreedValues" class="session-record" aria-labelledby="session-record-title" aria-live="polite">
+          <h2 id="session-record-title">Item {{ currentItemNumber }}</h2>
+          <p v-if="agreedValue !== null">Agreed value for item {{ currentItemNumber }}: <strong>{{ agreedValue }}</strong></p>
+          <p v-if="sessionItems.length === 0">No agreed values yet.</p>
+          <ol v-else aria-label="Agreed values for earlier items">
+            <li v-for="(value, index) in sessionItems" :key="index">
+              Item {{ index + 1 }}: agreed <strong>{{ value }}</strong>
+            </li>
+          </ol>
+        </section>
         <div v-if="roomView === 'room'">
           <div v-if="roomState" class="room-controls">
             <label for="room-link">Share this link with your teammates</label>
@@ -721,7 +754,9 @@ onUnmounted(dispose);
             <button type="button" @click="revealVotes">Reveal votes</button>
           </div>
           <div v-if="canClearVotes" class="room-controls">
-            <button type="button" @click="clearVotes">Clear votes and vote again</button>
+            <button type="button" @click="clearVotes">
+              {{ agreedValue !== null ? `Start item ${currentItemNumber + 1}` : "Clear votes and vote again" }}
+            </button>
           </div>
           <p v-if="roomState && !roomState.revealed">Votes remain hidden until the host reveals them.</p>
           <p v-else-if="roomState?.revealed && revealedVotes.length === 0">No votes were cast.</p>
@@ -751,6 +786,19 @@ onUnmounted(dispose);
               </div>
             </li>
           </ol>
+          <div v-if="canAgree" class="agreed-chooser">
+            <h3 id="agreed-title">Choose the agreed value for item {{ currentItemNumber }}</h3>
+            <div class="fibonacci-deck" role="group" aria-labelledby="agreed-title">
+              <button
+                v-for="value in FIBONACCI_CARDS"
+                :key="value"
+                type="button"
+                class="fibonacci-card"
+                :aria-pressed="agreedValue === value"
+                @click="agreeValue(value)"
+              >{{ value }}</button>
+            </div>
+          </div>
         </section>
       </section>
     </main>

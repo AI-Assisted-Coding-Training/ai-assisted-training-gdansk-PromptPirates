@@ -1,11 +1,14 @@
 import { ref, shallowRef, computed } from "vue";
-import { VOTING_CARDS } from "./fibonacciDeck.js";
+import { FIBONACCI_CARDS, VOTING_CARDS } from "./fibonacciDeck.js";
 import { createPirateName, pirateAvatarFor } from "./pirateIdentity.js";
 
 export const VOTE_CONFIRMATION_TIMEOUT_MS = 10000;
 
+const LIVE_BACKEND_URL = "wss://planning-poker-backend-ymq7.onrender.com/ws";
+// Local development can target a mock backend; production builds always use the live one.
+const backendUrl = (import.meta.env?.DEV && import.meta.env.VITE_BACKEND_URL) || LIVE_BACKEND_URL;
+
 export function useRoom() {
-  const backendUrl = "wss://planning-poker-backend-ymq7.onrender.com/ws";
   const roomPattern = /^[a-z0-9]{4,32}(-[a-z0-9]{4,32})*$/;
   const roomId = ref("");
   const roomLink = ref("");
@@ -40,6 +43,12 @@ export function useRoom() {
   const canClearVotes = computed(() =>
     connectionStatus.value === "connected" && isHost.value &&
     roomState.value?.revealed === true);
+  // The agreed-values extension is detected from the state, so the live backend hides these controls.
+  const supportsAgreedValues = computed(() => Array.isArray(roomState.value?.items));
+  const sessionItems = computed(() => roomState.value?.items ?? []);
+  const currentItemNumber = computed(() => sessionItems.value.length + 1);
+  const agreedValue = computed(() => roomState.value?.agreedValue ?? null);
+  const canAgree = computed(() => canClearVotes.value && supportsAgreedValues.value);
   const numericValue = (value) => {
     const normalized = value.trim();
     if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
@@ -160,7 +169,11 @@ export function useRoom() {
           ? message.votes !== null && typeof message.votes === "object" &&
             !Array.isArray(message.votes) &&
             Object.values(message.votes).every((vote) => typeof vote === "string")
-          : message.votes === null)) {
+          : message.votes === null) &&
+        (message.items === undefined ||
+          (Array.isArray(message.items) && message.items.every((item) => typeof item === "string"))) &&
+        (message.agreedValue === undefined || message.agreedValue === null ||
+          typeof message.agreedValue === "string")) {
         roomState.value = message;
         const participant = message.users.find((user) => user.id === userId.value);
         if (pendingCard.value !== null && message.revealed) {
@@ -287,6 +300,16 @@ export function useRoom() {
     }
   }
 
+  function agreeValue(value) {
+    if (!canAgree.value || !FIBONACCI_CARDS.includes(value)) return;
+    error.value = "";
+    try {
+      socket.send(JSON.stringify({ type: "agree", value }));
+    } catch {
+      error.value = "Could not send the agreed value. Rejoin the room and try again.";
+    }
+  }
+
   function leaveRoom() {
     const url = new URL(location.href);
     url.searchParams.delete("room");
@@ -331,6 +354,7 @@ export function useRoom() {
     roomId, roomLink, userId, roomState, connectionStatus,
     error, copyStatus, participants, currentParticipant, canVote,
     canReveal, canClearVotes, revealedVotes, selectedCard, pendingCard, statusText,
-    createRoom, rejoinRoom, revealVotes, clearVotes, leaveRoom, copyLink, vote, dispose
+    supportsAgreedValues, sessionItems, currentItemNumber, agreedValue, canAgree,
+    createRoom, rejoinRoom, revealVotes, clearVotes, agreeValue, leaveRoom, copyLink, vote, dispose
   };
 }
