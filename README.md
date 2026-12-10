@@ -10,6 +10,7 @@ A web application for agile estimation. Team members join a shared room, vote pr
 
 ## Prerequisites
 
+- Node.js 22 (22.12 or newer) and npm; `.nvmrc` selects Node 22 for nvm users
 - Latest [VS Code](https://code.visualstudio.com/)
 - GitHub Copilot licence and the GitHub Copilot Chat extension installed in VS Code
 - Any modern web browser
@@ -21,23 +22,82 @@ Preflight check: Copilot Chat must reply to `Hello`.
 1. Clone the repository.
 2. Open it in VS Code.
 3. Open Copilot Chat and start working with the agent.
+4. Run `npm ci` to install the locked dependencies.
+5. Run `npm run dev` and open <http://127.0.0.1:5173>.
+
+If you use nvm, run `nvm use` before installing dependencies. No backend setup
+or environment file is needed; room connections use the existing live backend.
+Do not open the source HTML through `file://`; Vite serves and compiles it.
+The project `.npmrc` and lockfile use public npm packages; contributors and
+GitHub Actions do not need private package-registry credentials.
 
 ## Project structure
 
 | Path | Contents |
 |---|---|
-| `index.html` | Static landing page with inline styles |
-| `assets/` | Static image assets used by the page |
+| `index.html` | Vite HTML entry point |
+| `src/main.js` | Vue application bootstrap |
+| `src/App.vue` | Landing page and room templates, with application styles |
+| `src/useRoom.js` | WebSocket room lifecycle and reactive state |
+| `src/assets/` | Image assets processed by Vite |
+| `tests/` | Focused Node.js room lifecycle tests |
+| `package.json` | Dependencies and local development commands |
+| `vite.config.js` | Vue plugin, local servers, and portable asset paths |
 | `docs/` | Project documentation, including the [API contract](docs/api-contract.md) |
 | `.agents/skills/` | Agent skills |
 | `AGENTS.md` | Instructions for AI agents working in this repository |
 
 ## Deployment
 
-The [GitHub Pages deployment workflow](.github/workflows/deploy-pages.yml) publishes `index.html` and `assets/` when changes are pushed to `main`. It can also be started manually from the repository's Actions tab.
+The [GitHub Pages deployment workflow](.github/workflows/deploy-pages.yml) uses
+Node 22, runs `npm ci`, tests, and builds the application, then publishes only
+`dist/` when changes are pushed to `main`. It can also be started manually from
+the repository's Actions tab. Select **GitHub Actions** as the Pages source in
+the repository settings.
+
+Vite's `base: "./"` generates relative asset URLs, so the same build works at
+the site root or a GitHub Pages repository subpath without hardcoding the
+repository name. Room links use query parameters, not server-side routes.
+There is no server-side rendering or Pages rewrite requirement.
+
+To check the production build locally, run `npm run build`, then
+`npm run preview` and open <http://127.0.0.1:4173>. The dev and preview servers
+use fixed ports and fail clearly if a port is occupied. Press Ctrl+C to stop.
 
 ## How we work
 
-- Build the frontend with a lightweight client-side UI library such as Vue or React, or another of similar weight. The library is not chosen yet; it is chosen when the first story is built.
+- Use the [implement-ticket skill](.agents/skills/implement-ticket/SKILL.md) to
+  implement a Story from current GitHub requirements through architecture
+  decisions, a feature branch, validation, and independent review.
+- Build the frontend with Vue 3 single-file components and Vite. Dependencies
+  are managed through npm and the committed lockfile; no CDN runtime is needed.
 - Render on the client only. Do not use server-side rendering, because the site is hosted as static files on GitHub Pages.
 - Keep the application deployable to GitHub Pages as static files, and update the deployment workflow if the application adds files or a build step.
+
+## Running the room application
+
+Use the local Vite dev server, or deploy the generated `dist/` directory to a
+static host. Vue and application assets are bundled in the build.
+
+Enter an interim display name (default: `Crew member`) and select **Start a new
+room**. Share the link shown after connection. Opening a `?room=` link joins that
+room automatically with the interim name; **Rejoin room** lets you change it.
+Query links work on GitHub Pages without server-side routing.
+
+The live roster distinguishes duplicate names by participant ID and marks the
+current host. Leaving closes the WebSocket. Rejoining or reloading creates a new
+participant, with no previous vote or guaranteed host role. Server shutdown
+retries wait three seconds; other failures offer manual rejoining. Voting and
+the remaining Epic features are not implemented by Story #5.
+
+**Known limitation (AC08):** browser JavaScript cannot distinguish the backend's
+HTTP 403 rejection of a full room from other WebSocket handshake failures.
+Against the current backend, the page truthfully says the room *may* be full.
+A definitive full-room message remains blocked by the API contract.
+
+## Validation
+
+Run `npm test` for focused room lifecycle tests using Vue reactivity and
+simulated sockets, and `npm run build` to compile the Vue templates and produce
+the deployable static site. Validate the room roster and host handover in
+separate browser tabs against the live backend as well.

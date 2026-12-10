@@ -1,0 +1,444 @@
+<script setup>
+import { onUnmounted } from "vue";
+import { useRoom } from "./useRoom.js";
+import captainImage from "./assets/pirate-captain.jpg";
+
+const {
+  roomId, displayName, roomLink, userId, roomState, connectionStatus,
+  error, copyStatus, participants, statusText,
+  createRoom, rejoinRoom, leaveRoom, copyLink, dispose
+} = useRoom();
+
+onUnmounted(dispose);
+</script>
+
+<style>
+    :root {
+      color-scheme: light;
+      --ink: #102a36;
+      --ink-soft: #33505a;
+      --sea: #1c5961;
+      --foam: #e4eee8;
+      --paper: #f5efdf;
+      --paper-light: #fcf8ed;
+      --gold: #d7a64b;
+      --line: rgba(16, 42, 54, .16);
+      font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(ellipse at 82% 10%, rgba(215, 166, 75, .12), transparent 34rem),
+        var(--paper);
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .page-shell {
+      display: flex;
+      min-height: 100vh;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .topbar,
+    .footer {
+      width: min(100% - 3rem, 1200px);
+      margin-inline: auto;
+    }
+
+    .topbar {
+      display: flex;
+      min-height: 88px;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: .75rem;
+      color: var(--ink);
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: .01em;
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 40px;
+      aspect-ratio: 1;
+      place-items: center;
+      border: 1px solid rgba(215, 166, 75, .6);
+      border-radius: 50%;
+      color: var(--paper-light);
+      background: var(--ink);
+      font-family: Georgia, serif;
+      font-size: .82rem;
+      letter-spacing: -.08em;
+    }
+
+    .topbar-note {
+      color: var(--ink-soft);
+      font-size: .78rem;
+      font-weight: 700;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    main {
+      display: grid;
+      width: min(100% - 3rem, 1200px);
+      flex: 1;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, .82fr);
+      align-items: center;
+      gap: clamp(2.5rem, 8vw, 7rem);
+      margin: 0 auto;
+      padding-block: clamp(3rem, 8vh, 6.5rem);
+    }
+
+    .hero-copy {
+      position: relative;
+      z-index: 1;
+      max-width: 610px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: .6rem;
+      margin: 0 0 1.5rem;
+      color: var(--sea);
+      font-size: .77rem;
+      font-weight: 800;
+      letter-spacing: .17em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      width: 28px;
+      height: 2px;
+      background: var(--gold);
+      content: "";
+    }
+
+    h1 {
+      max-width: 11ch;
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(3.2rem, 7vw, 6.5rem);
+      font-weight: 500;
+      letter-spacing: -.065em;
+      line-height: .98;
+    }
+
+    .intro {
+      max-width: 39rem;
+      margin: 1.7rem 0 0;
+      color: var(--ink-soft);
+      font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+      line-height: 1.7;
+    }
+
+    .launch-note {
+      display: inline-flex;
+      align-items: center;
+      gap: .65rem;
+      margin-top: 2rem;
+      padding: .8rem 1rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--ink);
+      background: rgba(252, 248, 237, .65);
+      font-size: .88rem;
+      font-weight: 700;
+    }
+
+    .launch-dot {
+      width: .55rem;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: var(--gold);
+      box-shadow: 0 0 0 4px rgba(215, 166, 75, .18);
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      min-height: 44px;
+      padding: .75rem 1rem;
+      border: 1px solid var(--sea);
+      border-radius: .5rem;
+      color: var(--paper-light);
+      background: var(--sea);
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .65;
+      cursor: not-allowed;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--ink);
+      outline-offset: 3px;
+    }
+
+    .room-controls {
+      display: grid;
+      gap: .75rem;
+      margin-top: 1.5rem;
+    }
+
+    label {
+      font-weight: 700;
+    }
+
+    input {
+      width: 100%;
+      min-width: 0;
+      min-height: 44px;
+      padding: .75rem;
+      border: 1px solid var(--ink-soft);
+      border-radius: .5rem;
+      color: var(--ink);
+      background: var(--paper-light);
+    }
+
+    .room-panel {
+      grid-column: 1 / -1;
+      width: min(100%, 760px);
+      justify-self: center;
+      overflow-wrap: anywhere;
+    }
+
+    .room-panel h1 {
+      max-width: none;
+      font-size: clamp(2.5rem, 6vw, 4rem);
+    }
+
+    .crew {
+      display: grid;
+      gap: .75rem;
+      padding: 0;
+      list-style: none;
+    }
+
+    .crew li {
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: var(--paper-light);
+    }
+
+    .status,
+    .error {
+      line-height: 1.6;
+    }
+
+    .error {
+      color: #8a251c;
+      font-weight: 700;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+    }
+
+    .artwork {
+      position: relative;
+      width: min(100%, 440px);
+      justify-self: end;
+      margin: 0;
+      padding: 14px;
+      border: 1px solid rgba(215, 166, 75, .55);
+      background: var(--paper-light);
+      box-shadow: 0 24px 70px rgba(16, 42, 54, .16);
+      transform: rotate(2deg);
+    }
+
+    .artwork::before {
+      position: absolute;
+      z-index: -1;
+      inset: 18px -18px -18px 18px;
+      border: 1px solid rgba(28, 89, 97, .35);
+      content: "";
+    }
+
+    .artwork img {
+      display: block;
+      width: 100%;
+      max-height: min(65vh, 650px);
+      aspect-ratio: 4 / 5;
+      object-fit: cover;
+      object-position: center 34%;
+      background: var(--foam);
+    }
+
+    .artwork figcaption {
+      padding: .85rem .2rem .1rem;
+      color: var(--ink-soft);
+      font-size: .72rem;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    .artwork figcaption a {
+      text-underline-offset: .15em;
+    }
+
+    .footer {
+      display: flex;
+      min-height: 68px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      border-top: 1px solid var(--line);
+      color: var(--ink-soft);
+      font-size: .8rem;
+    }
+
+    .footer p {
+      margin: 0;
+    }
+
+    @media (max-width: 760px) {
+      .topbar,
+      .footer {
+        width: min(100% - 2rem, 560px);
+      }
+
+      .topbar {
+        min-height: 72px;
+      }
+
+      .topbar-note {
+        font-size: .66rem;
+        letter-spacing: .1em;
+      }
+
+      main {
+        width: min(100% - 2rem, 560px);
+        grid-template-columns: 1fr;
+        gap: 3rem;
+        padding-block: 4rem 4.5rem;
+      }
+
+      h1 {
+        max-width: 12ch;
+        font-size: clamp(3.25rem, 13vw, 5rem);
+      }
+
+      .artwork {
+        width: min(82%, 390px);
+        justify-self: center;
+      }
+
+      .artwork img {
+        max-height: 62vh;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .topbar-note {
+        max-width: 8rem;
+        text-align: right;
+      }
+
+      .footer {
+        align-items: flex-start;
+        flex-direction: column;
+        justify-content: center;
+        padding-block: 1rem;
+      }
+    }
+</style>
+
+<template>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="PromptPirates Planning Poker home">
+        <span class="brand-mark" aria-hidden="true">PP</span>
+        <span>PromptPirates</span>
+      </a>
+      <span class="topbar-note">Planning Poker</span>
+    </header>
+
+    <main id="top">
+      <section v-if="!roomId" class="hero-copy" aria-labelledby="hero-title">
+        <p class="eyebrow">A better voyage to an estimate</p>
+        <h1 id="hero-title">Good estimates. No mutiny.</h1>
+        <p class="intro">Bring your crew together to size up the work ahead. Vote privately, reveal together, and find your way forward as a team.</p>
+        <form class="room-controls" @submit.prevent="createRoom">
+          <label for="display-name">Display name</label>
+          <input id="display-name" v-model="displayName" maxlength="32" required aria-describedby="name-note">
+          <small id="name-note">Use an interim name. No sign-in needed.</small>
+          <button type="submit">Start a new room</button>
+        </form>
+        <p class="error" role="alert">{{ error }}</p>
+      </section>
+
+      <figure v-if="!roomId" class="artwork">
+        <img :src="captainImage" alt="Howard Pyle's illustration of a pirate captain in a red coat, holding a flintlock on a ship's deck" width="1800" height="2816">
+        <figcaption>
+          <a href="https://commons.wikimedia.org/wiki/File:Pyle_pirate_handsome.jpg" target="_blank" rel="noreferrer">Pirate illustration by Howard Pyle</a>, public domain.
+        </figcaption>
+      </figure>
+
+      <section v-if="roomId" class="room-panel" aria-labelledby="room-title">
+        <p class="eyebrow">Welcome aboard</p>
+        <h1 id="room-title">Your crew's room</h1>
+        <p>Room: <strong>{{ roomId }}</strong></p>
+        <p class="status" role="status">{{ statusText }}</p>
+        <p class="error" role="alert">{{ error }}</p>
+        <div v-if="roomState" class="room-controls">
+          <label for="room-link">Share this link with your teammates</label>
+          <input id="room-link" type="url" :value="roomLink" readonly>
+          <button type="button" @click="copyLink">Copy room link</button>
+          <p role="status">{{ copyStatus }}</p>
+        </div>
+        <form class="room-controls" @submit.prevent="rejoinRoom">
+          <label for="room-name">Display name</label>
+          <input id="room-name" v-model="displayName" maxlength="32" required aria-describedby="rejoin-note">
+          <small id="rejoin-note">Rejoining creates a new participant, with no earlier vote or guaranteed host role.</small>
+          <div class="actions">
+            <button type="submit" :disabled="connectionStatus === 'connecting'">Rejoin room</button>
+            <button type="button" @click="leaveRoom">Leave room</button>
+          </div>
+        </form>
+        <h2>Crew aboard</h2>
+        <p v-if="roomState">{{ roomState.users.length }} participant(s) connected.</p>
+        <p v-else>Participant list unavailable until connected.</p>
+        <ul class="crew" aria-live="polite" aria-label="Room participants">
+          <li v-for="participant in participants" :key="participant.id">
+            <strong>{{ participant.name }}</strong> ({{ participant.id }})
+            <span v-if="participant.id === userId"> - You</span>
+            <span v-if="participant.id === roomState.hostId"> - Host</span>
+          </li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>Planning Poker by PromptPirates</p>
+      <p>Gather your crew with a shared room link.</p>
+    </footer>
+  </div>
+</template>
