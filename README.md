@@ -38,5 +38,6 @@ The [GitHub Pages deployment workflow](.github/workflows/deploy-pages.yml) publi
 
 ## How we work
 
-- Build the entire application as a single HTML file containing all HTML, CSS, and JavaScript.
-- Do not use frameworks (such as React), build systems, bundlers, or preprocessors — use plain HTML, CSS, and vanilla JavaScript only.
+- Build the frontend with a lightweight client-side UI library such as Vue or React, or another of similar weight. The library is not chosen yet; it is chosen when the first story is built.
+- Render on the client only. Do not use server-side rendering, because the site is hosted as static files on GitHub Pages.
+- Keep the application deployable to GitHub Pages as static files, and update the deployment workflow if the application adds files or a build step.
