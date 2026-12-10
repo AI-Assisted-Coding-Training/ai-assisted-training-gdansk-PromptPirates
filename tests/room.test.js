@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { FIBONACCI_CARDS } from "../src/fibonacciDeck.js";
+import { FIBONACCI_CARDS, VOTING_CARDS } from "../src/fibonacciDeck.js";
 import { useRoom } from "../src/useRoom.js";
 
 const globalNames = ["window", "location", "history", "document", "navigator",
@@ -126,6 +126,10 @@ test("snapshots replace the roster, keep duplicate names distinct, and update ho
 
 test("Fibonacci cards send string votes and only select them after server confirmation", () => {
   assert.deepEqual(FIBONACCI_CARDS, ["0", "1", "2", "3", "5", "8", "13", "21", "34", "55", "89"]);
+  assert.deepEqual(VOTING_CARDS.slice(-2), [
+    { value: "?", label: "Question mark", kind: "special" },
+    { value: "☕", label: "Coffee break", kind: "coffee" }
+  ]);
   const { app, sockets } = openApp("?room=abcd");
   const users = [{ id: "u1", name: "Captain", hasVoted: false },
     { id: "u2", name: "Matey", hasVoted: false }];
@@ -147,10 +151,44 @@ test("Fibonacci cards send string votes and only select them after server confir
   });
   assert.equal(app.pendingCard.value, null);
   assert.equal(app.selectedCard.value, "8");
-  assert.equal(app.canVote.value, true);
+  assert.equal(app.canVote.value, false);
 
+  const sentCount = sockets[0].sent.length;
   app.vote("13");
-  assert.deepEqual(sockets[0].sent.at(-1), { type: "vote", value: "13" });
+  assert.equal(sockets[0].sent.length, sentCount);
+});
+
+test("question mark and coffee-break cards send string votes and select after confirmation", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const users = [{ id: "u1", name: "Captain", hasVoted: false },
+    { id: "u2", name: "Matey", hasVoted: false }];
+  welcome(socket, "u1", users);
+
+  app.vote("?");
+  assert.deepEqual(socket.sent, [{ type: "vote", value: "?" }]);
+  assert.equal(app.selectedCard.value, null);
+  socket.message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ ...users[0], hasVoted: true }, users[1]]
+  });
+  assert.equal(app.selectedCard.value, "?");
+  assert.equal(app.roomState.value.votes, null);
+
+  socket.message({ type: "state", hostId: "u1", revealed: false, votes: null, users });
+  assert.equal(app.selectedCard.value, null);
+  app.vote("☕");
+  assert.deepEqual(socket.sent.at(-1), { type: "vote", value: "☕" });
+  socket.message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ ...users[0], hasVoted: true }, users[1]]
+  });
+  assert.equal(app.selectedCard.value, "☕");
+  assert.equal(app.roomState.value.votes, null);
+
+  const sentCount = socket.sent.length;
+  app.vote("coffee");
+  assert.equal(socket.sent.length, sentCount);
 });
 
 test("only a connected host can request an unrevealed round without changing state optimistically", () => {

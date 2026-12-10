@@ -1,5 +1,5 @@
 import { ref, shallowRef, computed } from "vue";
-import { FIBONACCI_CARDS } from "./fibonacciDeck.js";
+import { VOTING_CARDS } from "./fibonacciDeck.js";
 
 export function useRoom() {
   const backendUrl = "wss://planning-poker-backend-ymq7.onrender.com/ws";
@@ -26,6 +26,7 @@ export function useRoom() {
     connectionStatus.value === "connected" &&
     roomState.value !== null &&
     currentParticipant.value !== null &&
+    !currentParticipant.value.hasVoted &&
     !roomState.value.revealed &&
     pendingCard.value === null
   );
@@ -235,7 +236,9 @@ export function useRoom() {
   }
 
   function vote(value) {
-    if (typeof value !== "string" || !FIBONACCI_CARDS.includes(value) || !canVote.value) {
+    if (typeof value !== "string" ||
+      !VOTING_CARDS.some((card) => card.value === value) ||
+      !canVote.value) {
       return;
     }
     if (!socket || socket.readyState !== WebSocket.OPEN) {
