@@ -1,8 +1,163 @@
 import assert from "node:assert/strict";
+import { effectScope, shallowRef, watch } from "vue";
 import { afterEach, test } from "node:test";
 import { FIBONACCI_CARDS, VOTING_CARDS } from "../src/fibonacciDeck.js";
 import { createPirateName, pirateAvatarFor } from "../src/pirateIdentity.js";
+import { getRevealSoundEffects, playRevealEffects } from "../src/revealSounds.js";
+import { getVotePresentation, VOTE_ARTWORK } from "../src/voteArtwork.js";
+import { REVEAL_ANIMATION_DURATION_MS, useRevealAnimation } from "../src/useRevealAnimation.js";
 import { VOTE_CONFIRMATION_TIMEOUT_MS, useRoom } from "../src/useRoom.js";
+
+test("every voting card maps to themed artwork, from rowboat to cannon ship", () => {
+  for (const card of VOTING_CARDS) {
+    assert.ok(VOTE_ARTWORK[card.value], `missing artwork for ${card.value}`);
+    assert.ok(VOTE_ARTWORK[card.value].src);
+    assert.ok(VOTE_ARTWORK[card.value].alt);
+    assert.equal(getVotePresentation(card.value).artwork, VOTE_ARTWORK[card.value]);
+  }
+  assert.match(VOTE_ARTWORK[FIBONACCI_CARDS[0]].src, /rowing-boat\.svg$/);
+  assert.match(VOTE_ARTWORK[FIBONACCI_CARDS.at(-1)].src, /cannon-ship\.svg$/);
+});
+
+test("revealed vote text remains available without mapped artwork", () => {
+  assert.deepEqual(getVotePresentation("unmapped-value"), {
+    artwork: null,
+    displayValue: "unmapped-value"
+  });
+  assert.equal(getVotePresentation("☕").displayValue, "Coffee break");
+});
+
+test("reveal sound rules detect the highest card once and a unique distant outlier", () => {
+  assert.deepEqual(getRevealSoundEffects(["89", "89"]), {
+    highestCard: true,
+    outlier: false
+  });
+  assert.deepEqual(getRevealSoundEffects(["8"]), {
+    highestCard: false,
+    outlier: false
+  });
+  assert.deepEqual(getRevealSoundEffects(["3", "3", "5", "21", "?", "☕"]), {
+    highestCard: false,
+    outlier: true
+  });
+});
+
+test("outlier sound ignores special cards and requires one outlier and three numeric votes", () => {
+  assert.equal(getRevealSoundEffects(["3", "21", "?"]).outlier, false);
+  assert.equal(getRevealSoundEffects(["3", "5", "8", "13"]).outlier, false);
+  assert.equal(getRevealSoundEffects(["0", "3", "21", "55"]).outlier, false);
+});
+
+test("reveal effects play once per qualifying trigger and remain participant-local", async () => {
+  const played = [];
+  await playRevealEffects(["89", "3", "3", "5"], true,
+    async (effect) => played.push(effect));
+  assert.deepEqual(played, ["highestCard", "outlier"]);
+
+  const muted = [];
+  await playRevealEffects(["89", "3", "3", "5", "21"], false,
+    async (effect) => muted.push(effect));
+  assert.deepEqual(muted, []);
+});
+
+test("reveal effect playback failures reject so the UI can report them", async () => {
+  await assert.rejects(
+    playRevealEffects(["89"], true, async () => {
+      throw new Error("Audio playback blocked");
+    }),
+    /Audio playback blocked/
+  );
+});
+
+test("reveal animation is local to the revealed transition and lasts two seconds", () => {
+  const roomState = shallowRef({ revealed: false });
+  let timerCallback;
+  let timerDelay;
+  let clearCount = 0;
+  const scope = effectScope();
+  let animation;
+  scope.run(() => {
+    animation = useRevealAnimation(roomState, {
+      timers: {
+        set(callback, delay) {
+          timerCallback = callback;
+          timerDelay = delay;
+          return 1;
+        },
+        clear() { clearCount += 1; }
+      },
+      motionQuery: null
+    });
+  });
+
+  roomState.value = { revealed: true };
+  assert.equal(animation.isActive.value, true);
+  assert.equal(timerDelay, REVEAL_ANIMATION_DURATION_MS);
+  assert.equal(timerDelay, 2000);
+  timerCallback();
+  assert.equal(animation.isActive.value, false);
+  assert.equal(clearCount, 0);
+  scope.stop();
+});
+
+test("skipping a reveal animation affects only that participant", () => {
+  const firstState = shallowRef({ revealed: false });
+  const secondState = shallowRef({ revealed: false });
+  const scopes = [effectScope(), effectScope()];
+  const animations = scopes.map((scope, index) => {
+    let animation;
+    scope.run(() => {
+      animation = useRevealAnimation([firstState, secondState][index], {
+        timers: { set: () => index, clear() {} },
+        motionQuery: null
+      });
+    });
+    return animation;
+  });
+
+  firstState.value = { revealed: true };
+  secondState.value = { revealed: true };
+  animations[0].stop();
+  assert.equal(animations[0].isActive.value, false);
+  assert.equal(animations[1].isActive.value, true);
+  scopes.forEach((scope) => scope.stop());
+});
+
+test("reduced motion bypasses or stops the reveal animation", () => {
+  const roomState = shallowRef({ revealed: false });
+  let motionChange;
+  let timerCount = 0;
+  let clearCount = 0;
+  const motionQuery = {
+    matches: false,
+    addEventListener(_name, listener) { motionChange = listener; },
+    removeEventListener() {}
+  };
+  const scope = effectScope();
+  let animation;
+  scope.run(() => {
+    animation = useRevealAnimation(roomState, {
+      timers: {
+        set() { timerCount += 1; return timerCount; },
+        clear() { clearCount += 1; }
+      },
+      motionQuery
+    });
+  });
+
+  roomState.value = { revealed: true };
+  assert.equal(animation.isActive.value, true);
+  motionQuery.matches = true;
+  motionChange({ matches: true });
+  assert.equal(animation.isActive.value, false);
+  assert.equal(clearCount, 1);
+
+  roomState.value = { revealed: false };
+  roomState.value = { revealed: true };
+  assert.equal(animation.isActive.value, false);
+  assert.equal(timerCount, 1);
+  scope.stop();
+});
 
 const globalNames = ["window", "location", "history", "document", "navigator",
   "WebSocket", "setTimeout", "clearTimeout"];
@@ -80,6 +235,68 @@ function welcome(socket, id, users, hostId = id) {
   socket.message({ type: "welcome", userId: id });
   socket.message({ type: "state", hostId, revealed: false, votes: null, users });
 }
+
+test("another participant's private vote updates participation without exposing its value", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const users = [{ id: "host", name: "Captain", hasVoted: false },
+    { id: "mate", name: "Matey", hasVoted: false }];
+  welcome(socket, "mate", users, "host");
+  const participation = [];
+  const stop = watch(app.participants, (participants) => {
+    participation.push(participants.map(({ id, hasVoted }) => ({ id, hasVoted })));
+  }, { flush: "sync" });
+
+  const voted = [{ ...users[0], hasVoted: true }, users[1]];
+  socket.message({ type: "state", hostId: "host", users: voted, revealed: false, votes: null });
+  assert.deepEqual(participation, [[
+    { id: "host", hasVoted: true },
+    { id: "mate", hasVoted: false }
+  ]]);
+  assert.equal(app.roomState.value.votes, null);
+  assert.deepEqual(app.revealedVotes.value, []);
+  assert.equal(app.selectedCard.value, null);
+
+  const privateState = app.roomState.value;
+  socket.message({ type: "state", hostId: "host", users: voted, revealed: false, votes: { host: "89" } });
+  assert.strictEqual(app.roomState.value, privateState);
+  assert.deepEqual(app.revealedVotes.value, []);
+  assert.match(app.error.value, /unexpected/i);
+  stop();
+});
+
+test("reveal, refusal, and reset updates remain observable without optimistic state changes", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const voted = [{ id: "host", name: "Captain", hasVoted: true }];
+  welcome(socket, "host", voted);
+  const changes = [];
+  const stop = watch([app.roomState, app.error], ([state, error]) => {
+    changes.push({ revealed: state.revealed, votes: state.votes, error });
+  }, { flush: "sync" });
+
+  app.revealVotes();
+  assert.deepEqual(changes, []);
+  socket.message({ type: "state", hostId: "host", users: voted, revealed: true, votes: { host: "5" } });
+  assert.deepEqual(app.revealedVotes.value.map(({ value }) => value), ["5"]);
+  app.clearVotes();
+  socket.message({ type: "error", message: "Only the host can reset votes" });
+  assert.equal(app.roomState.value.revealed, true);
+  assert.deepEqual(app.revealedVotes.value.map(({ value }) => value), ["5"]);
+
+  socket.message({
+    type: "state", hostId: "host", users: [{ ...voted[0], hasVoted: false }],
+    revealed: false, votes: null
+  });
+  assert.deepEqual(changes, [
+    { revealed: true, votes: { host: "5" }, error: "" },
+    { revealed: true, votes: { host: "5" }, error: "Only the host can reset votes" },
+    { revealed: false, votes: null, error: "Only the host can reset votes" }
+  ]);
+  assert.equal(app.participants.value[0].hasVoted, false);
+  assert.deepEqual(app.revealedVotes.value, []);
+  stop();
+});
 
 test("invalid and duplicate room references do not connect", () => {
   for (const query of ["?room=ab", "?room=Room-ABCD", "?room=abcd--efgh",
