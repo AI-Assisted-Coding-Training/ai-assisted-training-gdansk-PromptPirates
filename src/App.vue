@@ -1,5 +1,5 @@
 <script setup>
-import { onUnmounted } from "vue";
+import { onUnmounted, ref, watch } from "vue";
 import { useRoom } from "./useRoom.js";
 import captainImage from "./assets/pirate-captain.jpg";
 
@@ -8,6 +8,11 @@ const {
   error, copyStatus, participants, statusText,
   createRoom, rejoinRoom, leaveRoom, copyLink, dispose
 } = useRoom();
+
+const roomView = ref("room");
+watch(roomId, () => {
+  roomView.value = "room";
+});
 
 onUnmounted(dispose);
 </script>
@@ -225,11 +230,73 @@ onUnmounted(dispose);
       width: min(100%, 760px);
       justify-self: center;
       overflow-wrap: anywhere;
+      padding: clamp(1.25rem, 4vw, 2.5rem);
+      border: 1px solid rgba(215, 166, 75, .55);
+      background: var(--paper-light);
+      box-shadow: 0 24px 70px rgba(16, 42, 54, .12);
     }
 
     .room-panel h1 {
       max-width: none;
       font-size: clamp(2.5rem, 6vw, 4rem);
+    }
+
+    .room-banner {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .room-artwork {
+      flex: 0 0 min(28%, 120px);
+      margin: 0;
+      padding: .4rem;
+      border: 1px solid rgba(215, 166, 75, .55);
+      background: var(--paper);
+    }
+
+    .room-artwork img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .room-artwork figcaption {
+      margin-top: .35rem;
+      color: var(--ink-soft);
+      font-size: .68rem;
+      line-height: 1.4;
+    }
+
+    .room-navigation {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin: 1.5rem 0;
+    }
+
+    .room-navigation button {
+      color: var(--sea);
+      background: var(--paper-light);
+    }
+
+    .room-navigation button[aria-pressed="true"] {
+      color: var(--paper-light);
+      background: var(--sea);
+    }
+
+    .room-navigation button:hover:not(:disabled) {
+      box-shadow: inset 0 0 0 2px var(--gold);
+    }
+
+    .room-placeholder {
+      min-height: 10rem;
+      padding: 1.5rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: var(--paper);
+      line-height: 1.6;
     }
 
     .crew {
@@ -403,36 +470,61 @@ onUnmounted(dispose);
       </figure>
 
       <section v-if="roomId" class="room-panel" aria-labelledby="room-title">
-        <p class="eyebrow">Welcome aboard</p>
-        <h1 id="room-title">Your crew's room</h1>
+        <div class="room-banner">
+          <div>
+            <p class="eyebrow">Welcome aboard</p>
+            <h1 id="room-title">Your crew's room</h1>
+          </div>
+          <figure class="room-artwork">
+            <img :src="captainImage" alt="" width="1800" height="2816">
+            <figcaption>
+              <a href="https://commons.wikimedia.org/wiki/File:Pyle_pirate_handsome.jpg" target="_blank" rel="noreferrer">Howard Pyle</a>, public domain.
+            </figcaption>
+          </figure>
+        </div>
         <p>Room: <strong>{{ roomId }}</strong></p>
         <p class="status" role="status">{{ statusText }}</p>
         <p class="error" role="alert">{{ error }}</p>
-        <div v-if="roomState" class="room-controls">
-          <label for="room-link">Share this link with your teammates</label>
-          <input id="room-link" type="url" :value="roomLink" readonly>
-          <button type="button" @click="copyLink">Copy room link</button>
-          <p role="status">{{ copyStatus }}</p>
-        </div>
-        <form class="room-controls" @submit.prevent="rejoinRoom">
-          <label for="room-name">Display name</label>
-          <input id="room-name" v-model="displayName" maxlength="32" required aria-describedby="rejoin-note">
-          <small id="rejoin-note">Rejoining creates a new participant, with no earlier vote or guaranteed host role.</small>
-          <div class="actions">
-            <button type="submit" :disabled="connectionStatus === 'connecting'">Rejoin room</button>
-            <button type="button" @click="leaveRoom">Leave room</button>
+        <nav class="room-navigation" aria-label="Room screens">
+          <button type="button" :aria-pressed="roomView === 'room'" @click="roomView = 'room'">Room</button>
+          <button type="button" :aria-pressed="roomView === 'voting'" @click="roomView = 'voting'">Voting</button>
+          <button type="button" :aria-pressed="roomView === 'results'" @click="roomView = 'results'">Results</button>
+        </nav>
+        <div v-if="roomView === 'room'">
+          <div v-if="roomState" class="room-controls">
+            <label for="room-link">Share this link with your teammates</label>
+            <input id="room-link" type="url" :value="roomLink" readonly>
+            <button type="button" @click="copyLink">Copy room link</button>
+            <p role="status">{{ copyStatus }}</p>
           </div>
-        </form>
-        <h2>Crew aboard</h2>
-        <p v-if="roomState">{{ roomState.users.length }} participant(s) connected.</p>
-        <p v-else>Participant list unavailable until connected.</p>
-        <ul class="crew" aria-live="polite" aria-label="Room participants">
-          <li v-for="participant in participants" :key="participant.id">
-            <strong>{{ participant.name }}</strong> ({{ participant.id }})
-            <span v-if="participant.id === userId"> - You</span>
-            <span v-if="participant.id === roomState.hostId"> - Host</span>
-          </li>
-        </ul>
+          <form class="room-controls" @submit.prevent="rejoinRoom">
+            <label for="room-name">Display name</label>
+            <input id="room-name" v-model="displayName" maxlength="32" required aria-describedby="rejoin-note">
+            <small id="rejoin-note">Rejoining creates a new participant, with no earlier vote or guaranteed host role.</small>
+            <div class="actions">
+              <button type="submit" :disabled="connectionStatus === 'connecting'">Rejoin room</button>
+              <button type="button" @click="leaveRoom">Leave room</button>
+            </div>
+          </form>
+          <h2>Crew aboard</h2>
+          <p v-if="roomState">{{ roomState.users.length }} participant(s) connected.</p>
+          <p v-else>Participant list unavailable until connected.</p>
+          <ul class="crew" aria-live="polite" aria-label="Room participants">
+            <li v-for="participant in participants" :key="participant.id">
+              <strong>{{ participant.name }}</strong> ({{ participant.id }})
+              <span v-if="participant.id === userId"> - You</span>
+              <span v-if="participant.id === roomState.hostId"> - Host</span>
+            </li>
+          </ul>
+        </div>
+        <section v-else-if="roomView === 'voting'" class="room-placeholder" aria-labelledby="voting-title">
+          <h2 id="voting-title">Voting</h2>
+          <p>Voting is not available yet. Cards will be added in a later story.</p>
+        </section>
+        <section v-else class="room-placeholder" aria-labelledby="results-title">
+          <h2 id="results-title">Results</h2>
+          <p>Results are not available yet. Revealed votes will be added in a later story.</p>
+        </section>
       </section>
     </main>
 
