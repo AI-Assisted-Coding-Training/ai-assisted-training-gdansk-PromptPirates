@@ -1,12 +1,15 @@
 <script setup>
 import { onUnmounted, ref, watch } from "vue";
 import { useRoom } from "./useRoom.js";
+import { VOTING_CARDS } from "./fibonacciDeck.js";
 import captainImage from "./assets/pirate-captain.jpg";
+import coffeeCupImage from "./assets/coffee-cup.svg";
 
 const {
   roomId, displayName, roomLink, userId, roomState, connectionStatus,
-  error, copyStatus, participants, statusText,
-  createRoom, rejoinRoom, leaveRoom, copyLink, dispose
+  error, copyStatus, participants, currentParticipant, canVote, canReveal,
+  revealedVotes, selectedCard, pendingCard, statusText,
+  createRoom, rejoinRoom, revealVotes, leaveRoom, copyLink, vote, dispose
 } = useRoom();
 
 const roomView = ref("room");
@@ -313,6 +316,143 @@ onUnmounted(dispose);
       background: var(--paper-light);
     }
 
+    .voting-panel {
+      margin-top: 2rem;
+    }
+
+    .fibonacci-deck {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+      gap: .65rem;
+      margin-block: 1rem 2rem;
+    }
+
+    .fibonacci-card {
+      min-height: 84px;
+      border: 2px solid var(--sea);
+      color: var(--ink);
+      background: var(--paper-light);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.5rem;
+      font-weight: 700;
+      transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+    }
+
+    .fibonacci-card:not(:disabled):hover {
+      transform: translateY(-3px);
+    }
+
+    .fibonacci-card[aria-pressed="true"] {
+      border: 4px solid var(--gold);
+      color: var(--paper-light);
+      background: var(--ink);
+      box-shadow: 0 0 0 3px rgba(215, 166, 75, .25);
+    }
+
+    .fibonacci-card:disabled:not([aria-pressed="true"]) {
+      color: var(--ink-soft);
+      background: var(--foam);
+    }
+
+    .fibonacci-card--coffee {
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: .15rem;
+      font-family: inherit;
+      font-size: .75rem;
+    }
+
+    .fibonacci-card--coffee img {
+      width: 2rem;
+      height: 2rem;
+    }
+
+    .fibonacci-card--coffee[aria-pressed="true"] {
+      color: var(--ink);
+      background: var(--paper-light);
+    }
+
+    .vote-state {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-top: .75rem;
+      color: var(--ink-soft);
+      font-size: .9rem;
+      font-weight: 700;
+    }
+
+    .vote-card-back {
+      display: inline-grid;
+      width: 32px;
+      height: 46px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 2px solid var(--gold);
+      border-radius: .25rem;
+      background: repeating-linear-gradient(45deg, var(--sea), var(--sea) 4px, var(--ink) 4px, var(--ink) 7px);
+      box-shadow: 0 2px 4px rgba(16, 42, 54, .2);
+    }
+
+    .vote-card-back::after {
+      width: 14px;
+      height: 24px;
+      border: 1px solid rgba(252, 248, 237, .8);
+      border-radius: 50%;
+      content: "";
+    }
+
+    .revealed-vote {
+      color: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 1.2rem;
+    }
+
+    .revealed-special-card {
+      display: inline-grid;
+      min-width: 3.25rem;
+      min-height: 3.75rem;
+      place-items: center;
+      padding: .3rem;
+      border: 2px solid var(--sea);
+      border-radius: .35rem;
+      background: var(--paper-light);
+      font-size: 1.25rem;
+      text-align: center;
+    }
+
+    .revealed-special-card img {
+      width: 1.75rem;
+      height: 1.75rem;
+    }
+
+    .revealed-special-card--coffee {
+      gap: .1rem;
+      font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+      font-size: .65rem;
+    }
+
+    .vote-results {
+      display: grid;
+      gap: .75rem;
+      padding-left: 1.5rem;
+    }
+
+    .vote-results li {
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: var(--paper-light);
+    }
+
+    .vote-result {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
     .status,
     .error {
       line-height: 1.6;
@@ -514,16 +654,73 @@ onUnmounted(dispose);
               <strong>{{ participant.name }}</strong> ({{ participant.id }})
               <span v-if="participant.id === userId"> - You</span>
               <span v-if="participant.id === roomState.hostId"> - Host</span>
+              <div v-if="roomState" class="vote-state">
+                <span v-if="roomState.revealed && participant.hasVoted" class="revealed-vote">
+                  Vote: {{ roomState.votes?.[participant.id] ?? "unavailable" }}
+                </span>
+                <span v-else-if="roomState.revealed">No vote submitted</span>
+                <span v-else-if="participant.hasVoted" class="vote-card-back" role="img" aria-label="Vote cast; value hidden"></span>
+                <span v-else>Still waiting to vote</span>
+              </div>
             </li>
           </ul>
         </div>
-        <section v-else-if="roomView === 'voting'" class="room-placeholder" aria-labelledby="voting-title">
-          <h2 id="voting-title">Voting</h2>
-          <p>Voting is not available yet. Cards will be added in a later story.</p>
+        <section v-else-if="roomView === 'voting'" class="room-placeholder voting-panel" aria-labelledby="voting-title">
+          <h2 id="voting-title">Choose your estimate</h2>
+          <p v-if="!roomState">Voting is available when you are connected to the room.</p>
+          <p v-else-if="roomState.revealed" class="status" role="status">Voting is locked until reset.</p>
+          <p v-else-if="pendingCard !== null" class="status" role="status">Recording your vote...</p>
+          <p v-else-if="currentParticipant?.hasVoted" class="status" role="status">
+            Your vote is recorded. Wait for the host to reveal the votes.
+          </p>
+          <div class="fibonacci-deck" role="group" aria-label="Estimation voting cards">
+            <button
+              v-for="card in VOTING_CARDS"
+              :key="card.value"
+              type="button"
+              class="fibonacci-card"
+              :class="{ 'fibonacci-card--coffee': card.kind === 'coffee' }"
+              :disabled="!canVote"
+              :aria-label="card.label"
+              :aria-pressed="selectedCard === card.value"
+              @click="vote(card.value)"
+            >
+              <img v-if="card.kind === 'coffee'" :src="coffeeCupImage" alt="">
+              <span v-else>{{ card.value }}</span>
+              <span v-if="card.kind === 'coffee'" aria-hidden="true">Break</span>
+            </button>
+          </div>
         </section>
-        <section v-else class="room-placeholder" aria-labelledby="results-title">
+        <section v-else class="room-placeholder" aria-labelledby="results-title" aria-live="polite">
           <h2 id="results-title">Results</h2>
-          <p>Results are not available yet. Revealed votes will be added in a later story.</p>
+          <div v-if="canReveal" class="room-controls">
+            <button type="button" @click="revealVotes">Reveal votes</button>
+          </div>
+          <p v-if="roomState && !roomState.revealed">Votes remain hidden until the host reveals them.</p>
+          <p v-else-if="roomState?.revealed && revealedVotes.length === 0">No votes were cast.</p>
+          <ol v-else-if="roomState?.revealed" class="vote-results">
+            <li v-for="vote in revealedVotes" :key="vote.participantId">
+              <div class="vote-result">
+                <span>{{ vote.participantName }} ({{ vote.participantId }})</span>
+                <span
+                  v-if="vote.value === '?'"
+                  class="revealed-special-card"
+                  role="img"
+                  aria-label="Question mark"
+                >?</span>
+                <span
+                  v-else-if="vote.value === '☕'"
+                  class="revealed-special-card revealed-special-card--coffee"
+                  role="img"
+                  aria-label="Coffee break"
+                >
+                  <img :src="coffeeCupImage" alt="">
+                  <span aria-hidden="true">Coffee break</span>
+                </span>
+                <strong v-else>{{ vote.value }}</strong>
+              </div>
+            </li>
+          </ol>
         </section>
       </section>
     </main>

@@ -1,4 +1,5 @@
 import { ref, shallowRef, computed } from "vue";
+import { VOTING_CARDS } from "./fibonacciDeck.js";
 
 export function useRoom() {
   const backendUrl = "wss://planning-poker-backend-ymq7.onrender.com/ws";
@@ -8,6 +9,8 @@ export function useRoom() {
   const roomLink = ref("");
   const userId = ref(null);
   const roomState = shallowRef(null);
+  const selectedCard = ref(null);
+  const pendingCard = ref(null);
   const connectionStatus = ref("disconnected");
   const error = ref("");
   const copyStatus = ref("");
@@ -16,6 +19,54 @@ export function useRoom() {
   let reconnectTimer = null;
 
   const participants = computed(() => roomState.value?.users ?? []);
+  const currentParticipant = computed(() =>
+    participants.value.find((participant) => participant.id === userId.value) ?? null
+  );
+  const canVote = computed(() =>
+    connectionStatus.value === "connected" &&
+    roomState.value !== null &&
+    currentParticipant.value !== null &&
+    !currentParticipant.value.hasVoted &&
+    !roomState.value.revealed &&
+    pendingCard.value === null
+  );
+  const isHost = computed(() =>
+    Boolean(userId.value && roomState.value?.hostId === userId.value));
+  const canReveal = computed(() =>
+    connectionStatus.value === "connected" && isHost.value &&
+    roomState.value?.revealed === false);
+  const numericValue = (value) => {
+    const normalized = value.trim();
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
+    const number = Number(normalized);
+    return Number.isFinite(number) ? number : null;
+  };
+  const revealedVotes = computed(() => {
+    const state = roomState.value;
+    if (!state?.revealed || !state.votes || typeof state.votes !== "object") {
+      return [];
+    }
+
+    return state.users.flatMap((participant, index) =>
+      Object.hasOwn(state.votes, participant.id)
+        ? [{
+            participantId: participant.id,
+            participantName: participant.name,
+            value: state.votes[participant.id],
+            index
+          }]
+        : []
+    ).sort((left, right) => {
+      const leftNumber = numericValue(left.value);
+      const rightNumber = numericValue(right.value);
+      if (leftNumber !== null && rightNumber !== null) {
+        return leftNumber - rightNumber || left.index - right.index;
+      }
+      if (leftNumber !== null) return -1;
+      if (rightNumber !== null) return 1;
+      return left.index - right.index;
+    });
+  });
   const statusText = computed(() => {
     if (connectionStatus.value === "connecting") {
       return "Connecting to the room. The server may take a little while to wake up.";
@@ -34,6 +85,8 @@ export function useRoom() {
     if (previousSocket) previousSocket.close();
     userId.value = null;
     roomState.value = null;
+    selectedCard.value = null;
+    pendingCard.value = null;
     copyStatus.value = "";
     connectionStatus.value = "disconnected";
   }
@@ -49,19 +102,30 @@ export function useRoom() {
   }
 
   function connectionFailed(hadSession) {
+    const voteWasPending = pendingCard.value !== null;
     clearTimeout(connectionTimer);
+    const failedSocket = socket;
+    socket = null;
+    if (failedSocket && failedSocket.readyState !== WebSocket.CLOSING &&
+      failedSocket.readyState !== WebSocket.CLOSED) {
+      failedSocket.close();
+    }
     userId.value = null;
     roomState.value = null;
+    selectedCard.value = null;
+    pendingCard.value = null;
     copyStatus.value = "";
     connectionStatus.value = "disconnected";
-    error.value = hadSession
-      ? "The connection to the room was lost. Rejoin to enter as a new participant."
-      : "The connection to the room could not be made. The room may be full, or the network or server may be unavailable. Try rejoining.";
+    error.value = voteWasPending
+      ? "Your vote could not be recorded because the room connection was lost. Rejoin to try again."
+      : hadSession
+        ? "The connection to the room was lost. Rejoin to enter as a new participant."
+        : "The connection to the room could not be made. The room may be full, or the network or server may be unavailable. Try rejoining.";
   }
 
-  function connect(name) {
+  function connect(name, preserveError = false) {
     clearSession();
-    error.value = "";
+    if (!preserveError) error.value = "";
     connectionStatus.value = "connecting";
     const url = new URL(backendUrl);
     url.searchParams.set("room", roomId.value);
@@ -91,12 +155,26 @@ export function useRoom() {
       } else if (message?.type === "state" && userId.value &&
         typeof message.hostId === "string" && Array.isArray(message.users) &&
         message.users.every((user) => user && typeof user.id === "string" &&
-          typeof user.name === "string")) {
+          typeof user.name === "string" && typeof user.hasVoted === "boolean") &&
+        typeof message.revealed === "boolean" &&
+        (message.revealed
+          ? message.votes !== null && typeof message.votes === "object" &&
+            !Array.isArray(message.votes) &&
+            Object.values(message.votes).every((vote) => typeof vote === "string")
+          : message.votes === null)) {
         roomState.value = message;
+        const participant = message.users.find((user) => user.id === userId.value);
+        if (participant?.hasVoted && pendingCard.value !== null) {
+          selectedCard.value = pendingCard.value;
+          pendingCard.value = null;
+        } else if (!participant?.hasVoted && pendingCard.value === null) {
+          selectedCard.value = null;
+        }
         receivedState = true;
         clearTimeout(connectionTimer);
         connectionStatus.value = "connected";
       } else if (message?.type === "error" && typeof message.message === "string") {
+        pendingCard.value = null;
         error.value = message.message;
       } else {
         error.value = "The server sent an unexpected room message. Rejoin if the room does not update.";
@@ -110,10 +188,13 @@ export function useRoom() {
     currentSocket.addEventListener("close", (event) => {
       if (socket !== currentSocket) return;
       socket = null;
+      const voteWasPending = pendingCard.value !== null;
       connectionFailed(receivedState);
       if (event.code === 1001 && event.reason === "server_shutdown") {
-        error.value = "The server is restarting. Rejoining shortly as a new participant; your previous session will not be restored.";
-        reconnectTimer = setTimeout(() => connect(name), 3000);
+        error.value = voteWasPending
+          ? "Your vote could not be recorded because the server is restarting. Rejoining shortly as a new participant; your previous session will not be restored."
+          : "The server is restarting. Rejoining shortly as a new participant; your previous session will not be restored.";
+        reconnectTimer = setTimeout(() => connect(name, voteWasPending), 3000);
       }
     });
   }
@@ -152,6 +233,37 @@ export function useRoom() {
   function rejoinRoom() {
     const name = normalizedName();
     if (name) connect(name);
+  }
+
+  function vote(value) {
+    if (typeof value !== "string" ||
+      !VOTING_CARDS.some((card) => card.value === value) ||
+      !canVote.value) {
+      return;
+    }
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      error.value = "Your vote could not be recorded. Rejoin the room and try again.";
+      return;
+    }
+
+    error.value = "";
+    pendingCard.value = value;
+    try {
+      socket.send(JSON.stringify({ type: "vote", value }));
+    } catch {
+      pendingCard.value = null;
+      error.value = "Your vote could not be recorded. Check your connection and rejoin.";
+    }
+  }
+
+  function revealVotes() {
+    if (!canReveal.value) return;
+    error.value = "";
+    try {
+      socket.send(JSON.stringify({ type: "reveal" }));
+    } catch {
+      error.value = "Could not send the reveal request. Rejoin the room and try again.";
+    }
   }
 
   function leaveRoom() {
@@ -196,7 +308,8 @@ export function useRoom() {
 
   return {
     roomId, displayName, roomLink, userId, roomState, connectionStatus,
-    error, copyStatus, participants, statusText,
-    createRoom, rejoinRoom, leaveRoom, copyLink, dispose
+    error, copyStatus, participants, currentParticipant, canVote,
+    canReveal, revealedVotes, selectedCard, pendingCard, statusText,
+    createRoom, rejoinRoom, revealVotes, leaveRoom, copyLink, vote, dispose
   };
 }

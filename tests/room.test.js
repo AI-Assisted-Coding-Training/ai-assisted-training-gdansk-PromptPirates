@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { FIBONACCI_CARDS, VOTING_CARDS } from "../src/fibonacciDeck.js";
 import { useRoom } from "../src/useRoom.js";
 
 const globalNames = ["window", "location", "history", "document", "navigator",
@@ -22,7 +23,9 @@ function openApp(query = "") {
   class Socket {
     constructor(url) {
       this.url = new URL(url);
+      this.readyState = Socket.OPEN;
       this.listeners = new Map();
+      this.sent = [];
       sockets.push(this);
     }
     addEventListener(type, callback) {
@@ -34,10 +37,17 @@ function openApp(query = "") {
     message(message) {
       this.emit("message", { data: JSON.stringify(message) });
     }
+    send(message) {
+      this.sent.push(JSON.parse(message));
+    }
     close() {
       this.closed = true;
+      this.readyState = Socket.CLOSED;
     }
   }
+  Socket.OPEN = 1;
+  Socket.CLOSING = 2;
+  Socket.CLOSED = 3;
   const location = { href: `https://example.com/poker/index.html${query}` };
   const input = { focus() { this.focused = true; }, select() { this.selected = true; } };
   const environment = {
@@ -114,6 +124,202 @@ test("snapshots replace the roster, keep duplicate names distinct, and update ho
   assert.equal(app.error.value, "<b>Server error</b>");
 });
 
+test("Fibonacci cards send string votes and only select them after server confirmation", () => {
+  assert.deepEqual(FIBONACCI_CARDS, ["0", "1", "2", "3", "5", "8", "13", "21", "34", "55", "89"]);
+  assert.deepEqual(VOTING_CARDS.slice(-2), [
+    { value: "?", label: "Question mark", kind: "special" },
+    { value: "☕", label: "Coffee break", kind: "coffee" }
+  ]);
+  const { app, sockets } = openApp("?room=abcd");
+  const users = [{ id: "u1", name: "Captain", hasVoted: false },
+    { id: "u2", name: "Matey", hasVoted: false }];
+  welcome(sockets[0], "u1", users);
+  assert.equal(app.canVote.value, true);
+
+  app.vote("8");
+  assert.deepEqual(sockets[0].sent, [{ type: "vote", value: "8" }]);
+  assert.equal(app.selectedCard.value, null);
+  assert.equal(app.pendingCard.value, "8");
+  assert.equal(app.canVote.value, false);
+
+  sockets[0].message({ type: "state", hostId: "u1", revealed: false, votes: null, users });
+  assert.equal(app.pendingCard.value, "8");
+  assert.equal(app.selectedCard.value, null);
+  sockets[0].message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ ...users[0], hasVoted: true }, users[1]]
+  });
+  assert.equal(app.pendingCard.value, null);
+  assert.equal(app.selectedCard.value, "8");
+  assert.equal(app.canVote.value, false);
+
+  const sentCount = sockets[0].sent.length;
+  app.vote("13");
+  assert.equal(sockets[0].sent.length, sentCount);
+});
+
+test("question mark and coffee-break cards send string votes and select after confirmation", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const users = [{ id: "u1", name: "Captain", hasVoted: false },
+    { id: "u2", name: "Matey", hasVoted: false }];
+  welcome(socket, "u1", users);
+
+  app.vote("?");
+  assert.deepEqual(socket.sent, [{ type: "vote", value: "?" }]);
+  assert.equal(app.selectedCard.value, null);
+  socket.message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ ...users[0], hasVoted: true }, users[1]]
+  });
+  assert.equal(app.selectedCard.value, "?");
+  assert.equal(app.roomState.value.votes, null);
+
+  socket.message({ type: "state", hostId: "u1", revealed: false, votes: null, users });
+  assert.equal(app.selectedCard.value, null);
+  app.vote("☕");
+  assert.deepEqual(socket.sent.at(-1), { type: "vote", value: "☕" });
+  socket.message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ ...users[0], hasVoted: true }, users[1]]
+  });
+  assert.equal(app.selectedCard.value, "☕");
+  assert.equal(app.roomState.value.votes, null);
+
+  const sentCount = socket.sent.length;
+  app.vote("coffee");
+  assert.equal(socket.sent.length, sentCount);
+});
+
+test("only a connected host can request an unrevealed round without changing state optimistically", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const users = [{ id: "host", name: "Captain", hasVoted: true }];
+  assert.equal(app.canReveal.value, false);
+  app.revealVotes();
+  assert.deepEqual(socket.sent, []);
+
+  welcome(socket, "host", users);
+  const state = app.roomState.value;
+  assert.equal(app.canReveal.value, true);
+  app.revealVotes();
+  assert.deepEqual(socket.sent, [{ type: "reveal" }]);
+  assert.strictEqual(app.roomState.value, state);
+  assert.equal(app.roomState.value.revealed, false);
+  assert.equal(app.roomState.value.votes, null);
+  assert.deepEqual(app.revealedVotes.value, []);
+
+  socket.message({ type: "state", hostId: "host", users, revealed: true, votes: { host: "5" } });
+  assert.equal(app.canReveal.value, false);
+  app.revealVotes();
+  assert.equal(socket.sent.length, 1);
+  socket.emit("close", { code: 1006, reason: "" });
+  assert.equal(app.canReveal.value, false);
+});
+
+test("a participant cannot send reveal, including after host ownership changes", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const users = [{ id: "u1", name: "Sam", hasVoted: false },
+    { id: "u2", name: "Sam", hasVoted: false }];
+  welcome(socket, "u1", users, "u2");
+  assert.equal(app.canReveal.value, false);
+  app.revealVotes();
+  assert.deepEqual(socket.sent, []);
+
+  socket.message({ type: "state", hostId: "u1", users, revealed: false, votes: null });
+  assert.equal(app.canReveal.value, true);
+  socket.message({ type: "state", hostId: "u2", users, revealed: false, votes: null });
+  assert.equal(app.canReveal.value, false);
+  app.revealVotes();
+  assert.deepEqual(socket.sent, []);
+});
+
+test("revealed votes use participant IDs and sort numbers before non-numeric cards", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  const users = [{ id: "u1", name: "Sam", hasVoted: true },
+    { id: "u2", name: "Sam", hasVoted: true },
+    { id: "u3", name: "Lee", hasVoted: true },
+    { id: "u4", name: "Pat", hasVoted: true },
+    { id: "u5", name: "No vote", hasVoted: false },
+    { id: "u6", name: "Flo", hasVoted: true },
+    { id: "u7", name: "One", hasVoted: true }];
+  welcome(socket, "u1", users);
+  assert.deepEqual(app.revealedVotes.value, []);
+  socket.message({
+    type: "state", hostId: "u1", users, revealed: true,
+    votes: { u1: "10", u2: "2", u3: "?", u4: "☕", departed: "1", u6: "0.5", u7: "1" }
+  });
+  assert.deepEqual(app.revealedVotes.value.map(({ participantId, participantName, value }) =>
+    ({ participantId, participantName, value })), [
+    { participantId: "u6", participantName: "Flo", value: "0.5" },
+    { participantId: "u7", participantName: "One", value: "1" },
+    { participantId: "u2", participantName: "Sam", value: "2" },
+    { participantId: "u1", participantName: "Sam", value: "10" },
+    { participantId: "u3", participantName: "Lee", value: "?" },
+    { participantId: "u4", participantName: "Pat", value: "☕" }
+  ]);
+});
+
+test("revealing a round with no votes yields an empty result", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const users = [{ id: "host", name: "Captain", hasVoted: false }];
+  welcome(sockets[0], "host", users);
+  sockets[0].message({ type: "state", hostId: "host", users, revealed: true, votes: {} });
+  assert.equal(app.roomState.value.revealed, true);
+  assert.deepEqual(app.revealedVotes.value, []);
+});
+
+test("a server refusal of a reveal request is visible and leaves state unchanged", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  const socket = sockets[0];
+  welcome(socket, "host", [{ id: "host", name: "Captain", hasVoted: true }]);
+  const state = app.roomState.value;
+  app.revealVotes();
+  socket.message({ type: "error", message: "Only the host can reveal votes" });
+  assert.equal(app.error.value, "Only the host can reveal votes");
+  assert.strictEqual(app.roomState.value, state);
+  assert.equal(app.roomState.value.revealed, false);
+});
+
+test("revealed votes lock cards until reset, and server or connection failures are visible", () => {
+  const { app, sockets } = openApp("?room=abcd");
+  welcome(sockets[0], "u1", [{ id: "u1", name: "Captain", hasVoted: false }]);
+  app.vote("13");
+  sockets[0].message({ type: "error", message: "Only the host can reveal votes" });
+  assert.equal(app.error.value, "Only the host can reveal votes");
+  assert.equal(app.pendingCard.value, null);
+  assert.equal(app.selectedCard.value, null);
+
+  app.vote("13");
+  sockets[0].message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ id: "u1", name: "Captain", hasVoted: true }]
+  });
+  assert.equal(app.selectedCard.value, "13");
+  sockets[0].message({
+    type: "state", hostId: "u1", revealed: true, votes: { u1: "13" },
+    users: [{ id: "u1", name: "Captain", hasVoted: true }]
+  });
+  assert.equal(app.canVote.value, false);
+  const sentBeforeLock = sockets[0].sent.length;
+  app.vote("21");
+  assert.equal(sockets[0].sent.length, sentBeforeLock);
+
+  sockets[0].message({
+    type: "state", hostId: "u1", revealed: false, votes: null,
+    users: [{ id: "u1", name: "Captain", hasVoted: false }]
+  });
+  assert.equal(app.selectedCard.value, null);
+  assert.equal(app.canVote.value, true);
+
+  app.vote("21");
+  sockets[0].emit("error", {});
+  assert.match(app.error.value, /vote could not be recorded/i);
+  assert.equal(app.pendingCard.value, null);
+});
+
 test("rejoining clears the session and ignores events from old sockets", () => {
   const { app, sockets } = openApp("?room=abcd");
   welcome(sockets[0], "u1", [{ id: "u1", name: "Crew member", hasVoted: true }]);
@@ -156,6 +362,18 @@ test("shutdown retries wait three seconds and leaving cancels them", () => {
   assert.equal(timers.size, 0);
   assert.equal(new URL(location.href).searchParams.has("room"), false);
   assert.equal(app.roomId.value, "");
+});
+
+test("a pending vote failure remains visible through a server restart and reconnect", () => {
+  const { app, sockets, timers } = openApp("?room=abcd");
+  welcome(sockets[0], "u1", [{ id: "u1", name: "Crew member", hasVoted: false }]);
+  app.vote("8");
+  sockets[0].emit("close", { code: 1001, reason: "server_shutdown" });
+  assert.match(app.error.value, /vote could not be recorded/i);
+
+  [...timers.values()].find((timer) => timer.delay === 3000).callback();
+  welcome(sockets[1], "u2", [{ id: "u2", name: "Crew member", hasVoted: false }]);
+  assert.match(app.error.value, /vote could not be recorded/i);
 });
 
 test("unexpected server messages and blocked clipboard have visible errors", async () => {

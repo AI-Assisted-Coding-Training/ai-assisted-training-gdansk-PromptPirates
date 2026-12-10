@@ -87,9 +87,11 @@ Query links work on GitHub Pages without server-side routing.
 The live roster distinguishes duplicate names by participant ID and marks the
 current host. Leaving closes the WebSocket. Rejoining or reloading creates a new
 participant, with no previous vote or guaranteed host role. Server shutdown
-retries wait three seconds; other failures offer manual rejoining. Voting and
-the remaining Epic features are not implemented. The room's Voting and Results
-screens are visual placeholders; they do not submit or reveal votes.
+retries wait three seconds; other failures offer manual rejoining. Fibonacci
+voting and host-only reveal/results are implemented. Votes lock after reveal;
+vote changes within a round are not available. The deck includes Fibonacci,
+question-mark and coffee-break cards. Reset and the remaining Epic features
+are not implemented.
 
 **Known limitation (AC08):** browser JavaScript cannot distinguish the backend's
 HTTP 403 rejection of a full room from other WebSocket handshake failures.
