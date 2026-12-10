@@ -1,5 +1,10 @@
 {
   "workbench.editorAssociations": {
     "*.md": "vscode.markdown.editor"
-  }
+  },
+  "chat.agent.sandbox.fileSystem.userConfiguredPaths": {
+  "readwritePaths": [
+    "/Users/wiktorlemanski/AI-training/ai-assisted-training-gdansk-PromptPirates"
+  ]
+}
 }
