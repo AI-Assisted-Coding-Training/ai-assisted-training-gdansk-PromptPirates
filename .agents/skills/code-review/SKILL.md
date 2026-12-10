@@ -70,8 +70,10 @@ When reviewing this repository, consult [AGENTS.md](../../../AGENTS.md),
 [README.md](../../../README.md), and, for backend interactions, the
 [API contract](../../../docs/api-contract.md). Apply the following where relevant:
 
-- One HTML file with inline CSS and vanilla JavaScript; no framework, bundler,
-  new backend, or dependency on server-side routing for GitHub Pages
+- A lightweight client-side UI library (Vue, React or similar), client-side
+  rendering only, deployable to GitHub Pages as static files with the deploy
+  workflow updated if files or a build step are added; no new backend or
+  dependency on server-side routing or server-side rendering
 - Pirate presentation with readable contrast, clear controls, keyboard access,
   and no interference with voting or room actions
 - Contract-compliant URL encoding, input bounds, and message shapes; vote
